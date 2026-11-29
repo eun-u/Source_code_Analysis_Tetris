@@ -183,22 +183,25 @@ public final class MonsterSession implements PlaySession {
     /** AI가 확정한 계획의 동작을 순서대로 제출하고, 전부 수락되면 정책 상태 갱신과 아이템 사용까지 진행한다. */
     private void applyPlan(AIPlan plan) {
         lastPlan = plan;
-        int accepted = submitPlanActions(plan);
+        List<BattleResult> steps = new ArrayList<BattleResult>();
+        int accepted = submitPlanActions(plan, steps);
         boolean allAccepted = accepted == plan.getActions().size();
         PolicyDecision decision = plan.getPolicyDecision();
         if (decision != null && accepted > 0 && allAccepted) {
             previousWeights = decision.getWeights();
             policyState = decision.getNextPolicyState();
         }
-        if (!isFinished() && allAccepted) useOneMonsterItem();
+        if (!isFinished() && allAccepted) useOneMonsterItem(steps);
+        // 한 턴의 모든 결과를 합쳐야 배치·줄 삭제 이벤트가 뒤따른 아이템 결과에 덮이지 않는다.
+        if (!steps.isEmpty()) lastBattleResult = BattleResult.combine(steps);
     }
 
-    /** 거절되거나 전투가 끝나기 전까지 수락된 동작 수를 돌려준다. */
-    private int submitPlanActions(AIPlan plan) {
+    /** 거절되거나 전투가 끝나기 전까지 수락된 동작 수를 돌려주고, 각 동작의 결과를 steps에 모은다. */
+    private int submitPlanActions(AIPlan plan, List<BattleResult> steps) {
         int accepted = 0;
         for (GameAction.Type action : plan.getActions()) {
             BattleResult result = battle.submit(opponentParticipantId, action);
-            lastBattleResult = result;
+            steps.add(result);
             if (!result.isAccepted()) break;
             accepted++;
             if (isFinished()) break;
@@ -216,7 +219,7 @@ public final class MonsterSession implements PlaySession {
     }
 
     /** AI 배치가 확정된 뒤 사용 가능한 수동 아이템 한 개만 사용한다. */
-    private void useOneMonsterItem() {
+    private void useOneMonsterItem(List<BattleResult> steps) {
         BattleState state = battle.getState();
         ParticipantState self = state.getParticipant(opponentParticipantId);
         ParticipantState player = state.getParticipant(localParticipantId);
@@ -226,7 +229,7 @@ public final class MonsterSession implements PlaySession {
             String target = againstPlayer ? localParticipantId : opponentParticipantId;
             BattleResult used = battle.submitItem(opponentParticipantId, new GameAction.ItemUse(item, target));
             if (used.isAccepted()) {
-                lastBattleResult = used;
+                steps.add(used);
                 break;
             }
         }
