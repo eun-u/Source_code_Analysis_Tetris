@@ -43,6 +43,7 @@ public final class ItemSpec {
 
     /** 아이템을 쓸 대상: 공격형(가비지 폭탄, 무효화)은 상대, 나머지는 자신. */
     public static Target targetOf(String id) {
+        categoryOf(id);
         return ItemIds.GARBAGE_BOMB.equals(id) || ItemIds.NULLIFY.equals(id) ? Target.OPPONENT : Target.SELF;
     }
 }
