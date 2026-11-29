@@ -25,7 +25,14 @@ public final class ItemClassificationTest {
             check((ItemSpec.targetOf(id) == ItemSpec.Target.OPPONENT) == opponent.contains(id),
                     "Target classification: " + id);
         }
-        check(!ItemSpec.isAutomatic(null) && ItemSpec.targetOf(null) == ItemSpec.Target.SELF, "Unknown id is plain self item");
+        check(!ItemSpec.isAutomatic(null), "Empty slot is not an automatic item");
+        boolean rejected = false;
+        try {
+            ItemSpec.targetOf(null);
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        check(rejected, "Unregistered item has no target");
     }
 
     private static void rejectionFollowsClassification() {

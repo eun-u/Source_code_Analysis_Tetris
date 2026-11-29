@@ -113,9 +113,9 @@ final class PveItemButtons {
     /** 두꺼운 둥근 어두운 프레임 + 안쪽 패널 */
     private static void drawPveButtonFrame(Graphics2D g, int w, int h,
                                            boolean active, boolean pressed, boolean hover) {
-        g.setColor(new Color(0x101714));
+        g.setColor(new Color(0x422B22));
         g.fillRoundRect(0, 0, w, h - 2, 18, 18);
-        g.setColor(new Color(0x929E8B));
+        g.setColor(new Color(0xE0B17D));
         g.fillRoundRect(3, 3, w - 6, h - 8, 16, 16);
         g.setColor(pressed ? new Color(0x253529)
                 : hover ? new Color(0x425B4C) : new Color(0x34443C));
