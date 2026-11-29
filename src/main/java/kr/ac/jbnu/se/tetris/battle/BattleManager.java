@@ -1,7 +1,6 @@
 package kr.ac.jbnu.se.tetris.battle;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,8 +20,6 @@ import kr.ac.jbnu.se.tetris.item.ItemIds;
 
 /** 가상 시간, 참가자 상태, 공격과 가비지를 처리하는 전투 규칙 소유자. */
 public final class BattleManager {
-    private static final List<String> ITEM_IDS = ItemIds.ALL;
-    private static final String INVALID_TARGET_REASON = "INVALID_TARGET";
     private final Map<String, Participant> participants = new LinkedHashMap<String, Participant>();
     private final DamageManager damageManager = new DamageManager();
     private final HPManager hpManager = new HPManager();
@@ -107,14 +104,15 @@ public final class BattleManager {
         if (generator == null) throw new IllegalArgumentException("Missing generator: " + spec.getId());
         GameEngine engine = new GameEngine(spec.getId(), generator);
         engine.setBattleManaged(true);
-        boolean monster = !settings.pvp && index > 0;
+        Role role = roleOf(settings, index);
+        boolean monster = role == Role.MONSTER;
         int itemLevel = monster ? settings.monsterItemLevel : -1;
         configureItemSpawns(engine, spec, seed, settings.pvp, itemLevel);
         double attackBuff = monster ? settings.monsterAttackBuff : 0;
         int extraGarbage = monster ? settings.monsterExtraGarbage : 0;
         participants.put(spec.getId(), new Participant(spec, engine,
                 new PlayerController(engine, spec.getId()), seed ^ (index * 0x5DEECE66DL),
-                baseGravityMillis(settings, index), attackBuff, extraGarbage, itemLevel));
+                baseGravityMillis(settings, role), attackBuff, extraGarbage, itemLevel));
     }
 
     private static void configureItemSpawns(GameEngine engine, ParticipantSpec spec, long seed,
@@ -125,9 +123,20 @@ public final class BattleManager {
         else engine.configureItemSpawns(itemLevel == 0 ? 0 : 10 - itemLevel, itemSeed, monsterItems(itemLevel));
     }
 
-    private static int baseGravityMillis(BattleSettings settings, int index) {
+    /** 참가자의 전투 역할. 역할에 따라 중력 속도, 공격 보정, 아이템 제한이 달라진다. */
+    private enum Role { PLAYER, MONSTER }
+
+    /**
+     * 역할을 정하는 유일한 규칙: PvP는 모두 플레이어이고, PvE는 목록의 첫 참가자가
+     * 플레이어, 나머지가 몬스터다. 호출하는 쪽은 이 순서를 지켜 참가자 목록을 만들어야 한다.
+     */
+    private static Role roleOf(BattleSettings settings, int index) {
+        return !settings.pvp && index > 0 ? Role.MONSTER : Role.PLAYER;
+    }
+
+    private static int baseGravityMillis(BattleSettings settings, Role role) {
         if (settings.pvp) return 500;
-        return index == 0 ? settings.playerGravityMillis : settings.monsterGravityMillis;
+        return role == Role.PLAYER ? settings.playerGravityMillis : settings.monsterGravityMillis;
     }
 
     public synchronized BattleState getState() {
@@ -233,28 +242,15 @@ public final class BattleManager {
         if (source.eliminated) return "ACTOR_ELIMINATED";
         if (use == null) return "INVALID_PAYLOAD";
         Participant target = participants.get(use.getTargetActorId());
-        if (target == null || target.eliminated) return INVALID_TARGET_REASON;
+        if (target == null || target.eliminated) return ItemRules.INVALID_TARGET;
         GameAction.TargetCell cell = use.getTargetCell();
         if (cell != null && (cell.getX() >= 10 || cell.getY() >= 22)) return "INVALID_TARGET_CELL";
         return itemRuleRejection(source, target, use.getItemId());
     }
 
     private String itemRuleRejection(Participant source, Participant target, String id) {
-        if (source.itemLevel >= 0 && !monsterItems(source.itemLevel).contains(id)) return "ITEM_RESTRICTED";
-        if (!ITEM_IDS.contains(id) || !source.items.contains(id)) return "ITEM_NOT_OWNED";
-        if (ItemIds.DAMAGE_BOOST.equals(id) || ItemIds.SHIELD.equals(id)) return "AUTO_ITEM";
-        if (isOffensive(id) == (source == target)) return INVALID_TARGET_REASON;
-        return noEffectRejection(source, id);
-    }
-
-    private static boolean isOffensive(String id) {
-        return ItemIds.GARBAGE_BOMB.equals(id) || ItemIds.NULLIFY.equals(id);
-    }
-
-    private String noEffectRejection(Participant source, String id) {
-        boolean healAtFull = ItemIds.HEAL.equals(id) && source.hp == source.spec.getMaxHp();
-        boolean warpActive = ItemIds.TIME_WARP.equals(id) && source.warpUntil > elapsedMillis;
-        return healAtFull || warpActive ? "NO_EFFECT" : null;
+        return ItemRules.rejection(source.itemLevel, source.items, source == target,
+                source.hp == source.spec.getMaxHp(), source.warpUntil > elapsedMillis, id);
     }
 
     private void useHeal(Participant source, String actorId, List<BattleEvent> events) {
@@ -508,7 +504,7 @@ public final class BattleManager {
     }
     private void acquire(Participant p, GameEvent.ItemExtraction ore, List<BattleEvent> events) {
         String id = ore.getItemId();
-        if (ITEM_IDS.contains(id) && p.items.size() < p.spec.getCharacter().getItemSlots()) {
+        if (ItemRules.isKnown(id) && p.items.size() < p.spec.getCharacter().getItemSlots()) {
             int slot = p.items.size();
             p.items.add(id);
             p.itemCharges.add(ItemSpec.initialChargesOf(id));
@@ -541,16 +537,7 @@ public final class BattleManager {
         }
     }
     static List<String> monsterItems(int level) {
-        switch (level) {
-            case 0: return java.util.Collections.emptyList();
-            case 1: return Arrays.asList(ItemIds.HEAL);
-            case 2: return Arrays.asList(ItemIds.HEAL, ItemIds.SHIELD);
-            case 3: return Arrays.asList(ItemIds.HEAL, ItemIds.SHIELD, ItemIds.FEVER_CHARGE, ItemIds.LINE_CLEANER);
-            case 4: return Arrays.asList(ItemIds.HEAL, ItemIds.SHIELD, ItemIds.FEVER_CHARGE, ItemIds.LINE_CLEANER,
-                    ItemIds.DAMAGE_BOOST, ItemIds.TIME_WARP);
-            case 5: return ITEM_IDS;
-            default: throw new IllegalArgumentException("Invalid monster item level");
-        }
+        return ItemRules.monsterItems(level);
     }
     private void chargeFever(Participant p, int amount) {
         if (p.feverUntil > elapsedMillis) return;
