@@ -51,6 +51,7 @@
           </configuration></execution>
           <execution><id>server</id><phase>package</phase><goals><goal>shade</goal></goals><configuration>
             <outputFile>${project.build.directory}/tetris-server.jar</outputFile>
+            <filters combine.children="append"><filter><artifact>kr.ac.jbnu.se:tetris</artifact><excludes><exclude>ui/**</exclude><exclude>audio/**</exclude></excludes></filter></filters>
             <transformers><transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/><transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer"><mainClass>kr.ac.jbnu.se.tetris.network.server.RenderGameServer</mainClass></transformer></transformers>
           </configuration></execution>
         </executions>
