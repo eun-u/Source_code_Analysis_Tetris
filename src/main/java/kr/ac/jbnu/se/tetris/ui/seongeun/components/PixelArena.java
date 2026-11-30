@@ -221,7 +221,7 @@ public final class PixelArena extends JComponent {
         repaint();
     }
 
-    /** Reserved space beside the live story boards; online layout never uses it. */
+    /** Reserved space beside the live boards, used in both story and illustrated PvP. */
     public void setStorySafeLanes(int leftEnd, int rightStart) {
         int left = Math.max(0, leftEnd);
         int right = Math.max(left, rightStart);
@@ -444,14 +444,14 @@ public final class PixelArena extends JComponent {
             long now = System.currentTimeMillis();
             Stage stage = new Stage(w, h);
 
-            if (!widePve || online) {
+            if (!widePve) {
                 g.setColor(UniversityPixelTheme.BLACK);
                 g.fillRect(0, 0, w, h);
             }
             Graphics2D world = (Graphics2D) g.create();
             int[] shake = shakeOffset(now);
             world.translate(shake[0], shake[1]);
-            if (!widePve || online) paintBackdrop(world, stage, now);
+            if (!widePve) paintBackdrop(world, stage, now);
             paintMonster(world, stage, now);
             paintPlayer(world, stage, now);
             paintVisuals(world, stage, now);
@@ -463,7 +463,7 @@ public final class PixelArena extends JComponent {
             paintStoryDialogue(g, stage, now);
             paintIntro(g, stage, now);
             paintFinish(g, stage, now);
-            if (!widePve || online) paintFrame(g, w, h, now);
+            if (!widePve) paintFrame(g, w, h, now);
         } finally { g.dispose(); }
     }
 
@@ -613,7 +613,7 @@ public final class PixelArena extends JComponent {
 
         Stage(int w, int h) {
             this.w = w; this.h = h;
-            if (widePve && !online) {
+            if (widePve) {
                 top = 40;
                 bottom = h - 22;
                 horizon = h - 100;
@@ -930,7 +930,7 @@ public final class PixelArena extends JComponent {
             advance = Math.max(7, advance / 3);
         }
 
-        x += (widePve && !online ? -1 : 1)
+        x += (widePve ? -1 : 1)
                 * Math.round(pose * advance);
         y -= attackLift(attackAge, size);
 
@@ -1042,7 +1042,7 @@ public final class PixelArena extends JComponent {
                     Math.max(0.30f, 1f - fall * 0.70f)));
         }
 
-        boolean mirrored = !online && !widePve;
+        boolean mirrored = (online && widePve) || (!online && !widePve);
         BufferedImage sprite = scaled(art, size, size, mirrored);
 
         if (attackAge >= 130 && attackAge < IMPACT_MS) {
@@ -1151,7 +1151,7 @@ public final class PixelArena extends JComponent {
         float pose = effectsEnabled ? attackPose(attackAge) : 0f;
         int advance = attackAdvance(s, false);
 
-        x += (widePve && !online ? 1 : -1)
+        x += (widePve ? 1 : -1)
                 * Math.round(pose * advance);
 
         y -= attackLift(attackAge, ph);
@@ -1509,7 +1509,7 @@ public final class PixelArena extends JComponent {
     private void paintHumanAttack(
         Graphics2D g, Stage s, long age, int seed, boolean rival) {
 
-        int direction = widePve && !online
+        int direction = widePve
                 ? (rival ? -1 : 1)
                 : (rival ? 1 : -1);
 
@@ -2132,7 +2132,7 @@ public final class PixelArena extends JComponent {
     }
 
     private void paintPlates(Graphics2D g, Stage s, long now) {
-        if (widePve && !online) {
+        if (widePve) {
             int playerMain = shownMain(playerTrailFrom, playerHp, playerTrailAt, now);
             int playerTrail = shownTrail(playerTrailFrom, playerHp, playerTrailAt, now);
             int monsterMain = shownMain(monsterTrailFrom, monsterHp, monsterTrailAt, now);
@@ -2146,6 +2146,10 @@ public final class PixelArena extends JComponent {
 
             paintReferenceHpBar(g, playerX, playerY, hpWidth, playerMain, playerTrail, playerHp, playerMax, false);
             paintReferenceHpBar(g, monsterX, monsterY, hpWidth, monsterMain, monsterTrail, monsterHp, monsterMax, true);
+            if (online) {
+                paintOnlineNameBadge(g, playerX, playerY - 35, hpWidth, playerName);
+                paintOnlineNameBadge(g, monsterX, monsterY - 35, hpWidth, monsterName);
+            }
             return;
         }
         int monsterMain = shownMain(monsterTrailFrom, monsterHp, monsterTrailAt, now);
@@ -2158,6 +2162,27 @@ public final class PixelArena extends JComponent {
         paintHpPlate(g, 8, s.h - 52, s.w - 16, 44, playerName, feverActive ? "FEVER" : online ? "YOU" : "HP", playerMain, playerTrail,
                 playerHp, playerMax, feverActive ? PINK : MINT,
                 now - playerHitAt >= 0 && now - playerHitAt < 200 && playerHitAt >= 0);
+    }
+
+    /** A compact paper nameplate sits over each PvP HP bar, outside the playable board. */
+    private static void paintOnlineNameBadge(Graphics2D graphics, int x, int y, int width, String name) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(new Color(0x422B22));
+            g.fillRoundRect(x, y, width, 31, 19, 19);
+            g.setColor(new Color(0xF6D7A5));
+            g.fillRoundRect(x + 3, y + 3, width - 6, 25, 15, 15);
+            g.setFont(UniversityPixelTheme.font(13, Font.BOLD));
+            FontMetrics metrics = g.getFontMetrics();
+            String display = name == null ? "" : name;
+            while (!display.isEmpty() && metrics.stringWidth(display) > width - 15)
+                display = display.substring(0, display.length() - 1);
+            g.setColor(new Color(0x422B22));
+            g.drawString(display, x + Math.max(6, (width - metrics.stringWidth(display)) / 2), y + 21);
+        } finally {
+            g.dispose();
+        }
     }
 
     /** PvE HP: 흰색 테두리 숫자 + 도톰한 녹색/빨간색 캡슐 게이지. */
