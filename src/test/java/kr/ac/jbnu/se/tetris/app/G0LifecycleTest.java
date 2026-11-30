@@ -26,10 +26,9 @@ public final class G0LifecycleTest {
     }
     private static void preservesRemainingDelay() throws Exception {
         AtomicLong now = new AtomicLong(1_000_000_000L);
-        MonsterSession session = new MonsterSession(1, "테스트 몬스터", 100, 1700,
+        try (MonsterSession session = new MonsterSession(1, "테스트 몬스터", 100, 1700,
                 new HeuristicStrategy(), new PlayerProfile(), new PlacementLog(), "clock-match",
-                "student-x", "opponent-y", now::get);
-        try {
+                "student-x", "opponent-y", now::get)) {
             long deadline = System.nanoTime() + 5_000_000_000L;
             do { session.pulse(now.get()); Thread.sleep(1); }
             while (session.getLastPlan() == null && System.nanoTime() < deadline);
@@ -43,7 +42,7 @@ public final class G0LifecycleTest {
             check(!session.isThinking() && session.getLastPlan() == first, "no early AI request after resume");
             now.incrementAndGet(); session.pulse(now.get());
             check(session.isThinking(), "AI request after remaining delay");
-        } finally { session.close(); }
+        }
     }
     private static void callbackOrderAndClose() throws Exception {
         LocalMatchSession[] session = new LocalMatchSession[1];
@@ -52,6 +51,8 @@ public final class G0LifecycleTest {
         long[] submitted = new long[1];
         SwingUtilities.invokeAndWait(() -> {
             session[0] = new LocalMatchSession(new MonsterSession(37));
+            check(session[0].getSnapshot().getCapabilities().canUseItems(),
+                    "running story battle permits item use");
             binding[0] = SessionUiBinding.bind(session[0], update -> {
                 if (update.getOutcome() != null) {
                     check(submitted[0] == update.getOutcome().getRequestId(), "request ID available before result");
@@ -69,6 +70,8 @@ public final class G0LifecycleTest {
             session[0].submit(new PlayerIntent(GameAction.Type.MOVE_RIGHT));
             binding[0].close(); session[0].close(); session[0].close();
             check(session[0].getSnapshot().getPhase() == SessionPhase.CLOSED, "closed snapshot");
+            check(!session[0].getSnapshot().getCapabilities().canUseItems(),
+                    "closed story battle blocks item use");
             check(!session[0].isGravityRunning() && !session[0].isAiTimerRunning(), "no timers after close");
         });
         SwingUtilities.invokeAndWait(() -> { });

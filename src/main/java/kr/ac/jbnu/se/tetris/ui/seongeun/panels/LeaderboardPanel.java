@@ -2,127 +2,199 @@ package kr.ac.jbnu.se.tetris.ui.seongeun.panels;
 
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.event.ActionListener;
 import java.util.List;
-import javax.swing.*;
+
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
-import kr.ac.jbnu.se.tetris.ui.seongeun.components.*;
+import kr.ac.jbnu.se.tetris.ui.seongeun.components.CampusArt;
+import kr.ac.jbnu.se.tetris.ui.seongeun.components.CampusBackButton;
+import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelButton;
+import kr.ac.jbnu.se.tetris.ui.seongeun.components.ScenePanel;
+import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
 
-/** 서버가 저장한 온라인 PvP 전적만 표시한다. */
-public final class LeaderboardPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.components.ScenePanel {
-    private final PixelButton back = new PixelButton("로비로");
-    private final PixelButton reload = new PixelButton("새로고침");
-    private final JLabel status = new JLabel("");
-    private final CardLayout views = new CardLayout();
-    private final JPanel body = new JPanel(views);
-    private final JLabel emptyTitle = new JLabel("랭킹을 불러오지 않았습니다", SwingConstants.CENTER);
-    private final DefaultTableModel model = new DefaultTableModel(
-            new Object[] {"순위", "이름", "Elo", "승", "패", "경기"}, 0) {
-        @Override public boolean isCellEditable(int row, int column) { return false; }
+// Ranked online list with real-time podium, not placeholder player data.
+public final class LeaderboardPanel extends ScenePanel {
+    private static final String EMPTY_VIEW = "empty";
+    private final PixelButton back=new CampusBackButton("돌아가기"),reload=new PixelButton("새로고침");
+    private final JLabel status=new JLabel("");
+    private final CardLayout views=new CardLayout();
+    private final JPanel body=new JPanel(views);
+    private final JPanel podium=new JPanel(new GridLayout(1,3,14,0));
+    private final JLabel emptyTitle=new JLabel("랭킹을 불러오지 않았습니다",SwingConstants.CENTER);
+    private final DefaultTableModel model=new DefaultTableModel(new Object[]{"순위","이름","Elo","승","패","경기"},0){
+        @Override public boolean isCellEditable(int row,int column){return false;}
     };
-    public LeaderboardPanel() {
-        setLayout(new BorderLayout(0, 14));
-        setBorder(new EmptyBorder(18, UniversityPixelTheme.GUTTER, 18, UniversityPixelTheme.GUTTER));
-        setBackground(UniversityPixelTheme.BG);
-        back.secondary(); reload.secondary();
-        back.setPreferredSize(new Dimension(96, 38)); reload.setPreferredSize(new Dimension(104, 38));
-        add(UniversityPixelTheme.screenHeader("RANKED PvP", "온라인 랭킹 TOP 100", reload, back), BorderLayout.NORTH);
-        JTable table = new JTable(model); table.setName("ranked-leaderboard");
-        table.setRowHeight(34); table.setFont(UniversityPixelTheme.font(15, Font.PLAIN));
-        table.setBackground(UniversityPixelTheme.PANEL); table.setForeground(UniversityPixelTheme.TEXT);
-        table.setSelectionBackground(UniversityPixelTheme.PANEL_LIGHT);
-        table.setSelectionForeground(UniversityPixelTheme.TEXT);
-        table.setShowVerticalLines(false);
-        table.getTableHeader().setFont(UniversityPixelTheme.font(13, Font.BOLD));
-        table.getTableHeader().setBackground(UniversityPixelTheme.PANEL_LIGHT);
-        table.getTableHeader().setForeground(UniversityPixelTheme.TEXT_SUB);
-        table.getTableHeader().setReorderingAllowed(false);
-        table.setGridColor(UniversityPixelTheme.LINE); table.setFillsViewportHeight(true);
-        table.getColumnModel().getColumn(0).setPreferredWidth(55);
-        table.getColumnModel().getColumn(1).setPreferredWidth(250);
-        DefaultTableCellRenderer centered = new DefaultTableCellRenderer() {
-            @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
-                    boolean focus, int row, int column) {
-                Component cell = super.getTableCellRendererComponent(table, value, selected, false, row, column);
-                setHorizontalAlignment(column == 1 ? SwingConstants.LEFT : SwingConstants.CENTER);
-                setBorder(new EmptyBorder(0, 10, 0, 10));
-                // 1~3위는 금색 굵은 글씨로 눈에 띄게 한다.
-                boolean podium = row < 3;
-                setFont(UniversityPixelTheme.font(15, podium && (column == 0 || column == 1) ? Font.BOLD : Font.PLAIN));
-                setForeground(podium && column == 0 ? UniversityPixelTheme.GOLD : UniversityPixelTheme.TEXT);
-                if (!selected) setBackground(row % 2 == 0 ? UniversityPixelTheme.PANEL : UniversityPixelTheme.BG);
-                return cell;
-            }
-        };
-        for (int column = 0; column < model.getColumnCount(); column++)
-            table.getColumnModel().getColumn(column).setCellRenderer(centered);
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setColumnHeaderView(table.getTableHeader());
-        scroll.getViewport().setBackground(UniversityPixelTheme.PANEL);
-        scroll.setBorder(BorderFactory.createLineBorder(UniversityPixelTheme.LINE, 3));
+    public LeaderboardPanel(){
+        setLayout(new BorderLayout(0,12));setBorder(new EmptyBorder(18,30,17,30));
+        back.secondary();reload.secondary();
+        back.setPreferredSize(new Dimension(190,56));reload.setPreferredSize(new Dimension(165,52));
+        add(UniversityPixelTheme.screenHeader("RANKED PvP","온라인 랭킹 TOP 100",reload,back),BorderLayout.NORTH);
         body.setOpaque(false);
-        body.add(scroll, "table");
-        body.add(emptyState(), "empty");
-        views.show(body, "empty");
-        add(body, BorderLayout.CENTER);
-        status.setForeground(UniversityPixelTheme.TEXT_SUB);
-        status.setFont(UniversityPixelTheme.font(12, Font.PLAIN));
-        add(status, BorderLayout.SOUTH);
+        JPanel board=new JPanel(new BorderLayout(0,10));board.setOpaque(false);
+        podium.setOpaque(false);podium.setPreferredSize(new Dimension(0,170));
+        board.add(podium,BorderLayout.NORTH);
+        JTable table=new JTable(model);table.setName("ranked-leaderboard");
+        table.setRowHeight(43);
+        table.setFont(UniversityPixelTheme.font(16,Font.PLAIN));
+        table.setBackground(CampusArt.WHITE);table.setForeground(CampusArt.NAVY);
+        table.setSelectionBackground(new Color(0xD9EEFF));table.setSelectionForeground(CampusArt.NAVY);
+        table.setShowVerticalLines(false);table.setShowHorizontalLines(false);
+        table.getTableHeader().setFont(UniversityPixelTheme.font(16,Font.BOLD));
+        table.getTableHeader().setBackground(CampusArt.GREEN);
+        table.getTableHeader().setForeground(Color.WHITE);
+        table.getTableHeader().setPreferredSize(new Dimension(10,45));
+        table.getTableHeader().setReorderingAllowed(false);
+        table.setFillsViewportHeight(true);
+        table.getColumnModel().getColumn(0).setPreferredWidth(90);
+        table.getColumnModel().getColumn(1).setPreferredWidth(260);
+
+        // 분리한 테이블 렌더러 사용
+        DefaultTableCellRenderer render = new RankingCellRenderer();
+
+        for(int i=0;i<model.getColumnCount();i++)table.getColumnModel().getColumn(i).setCellRenderer(render);
+        JScrollPane scroll=new JScrollPane(table);
+        scroll.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CampusArt.GREEN,4),
+                new EmptyBorder(7,7,7,7)));
+        scroll.getViewport().setBackground(CampusArt.WHITE);
+        board.add(scroll,BorderLayout.CENTER);
+        body.add(board, "table");
+        body.add(emptyState(), EMPTY_VIEW);
+        views.show(body, EMPTY_VIEW);
+        add(body,BorderLayout.CENTER);
+        status.setForeground(CampusArt.NAVY);status.setFont(UniversityPixelTheme.font(13,Font.BOLD));
+        add(status,BorderLayout.SOUTH);
     }
 
-    private JPanel emptyState() {
-        JPanel empty = new JPanel();
-        empty.setLayout(new BoxLayout(empty, BoxLayout.Y_AXIS));
-        empty.setBackground(UniversityPixelTheme.PANEL);
-        empty.setBorder(BorderFactory.createLineBorder(UniversityPixelTheme.LINE, 3));
-        JLabel trophy = new JLabel("♛", SwingConstants.CENTER);
-        trophy.setFont(UniversityPixelTheme.font(48, Font.BOLD));
-        trophy.setForeground(UniversityPixelTheme.GOLD);
-        emptyTitle.setFont(UniversityPixelTheme.font(18, Font.BOLD));
-        emptyTitle.setForeground(UniversityPixelTheme.TEXT);
-        empty.add(Box.createVerticalGlue());
-        for (JLabel label : new JLabel[] { trophy, emptyTitle }) {
-            label.setAlignmentX(Component.CENTER_ALIGNMENT);
-            empty.add(label); empty.add(Box.createVerticalStrut(8));
+    // 랭킹 테이블의 순위별 색상과 텍스트 정렬을 담당한다.
+    private static final class RankingCellRenderer extends DefaultTableCellRenderer {
+
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable table,
+                Object value,
+                boolean selected,
+                boolean focus,
+                int row,
+                int col) {
+
+            super.getTableCellRendererComponent(
+                    table, value, selected, false, row, col);
+
+            // 이름은 왼쪽 정렬, 나머지 정보는 가운데 정렬
+            setHorizontalAlignment(
+                    col == 1
+                            ? SwingConstants.LEFT
+                            : SwingConstants.CENTER
+            );
+
+            setBorder(new EmptyBorder(0, 14, 0, 14));
+
+            // 상위 3명 강조
+            boolean special = row < 3;
+
+            setFont(UniversityPixelTheme.font(
+                    15,
+                    special ? Font.BOLD : Font.PLAIN
+            ));
+
+            setForeground(
+                    special && col == 0
+                            ? CampusArt.BROWN
+                            : CampusArt.NAVY
+            );
+
+            // 순위에 따른 배경 색상
+            if (!selected) {
+                setBackground(backgroundForRow(row));
+            }
+            return this;
         }
-        empty.add(Box.createVerticalGlue());
-        return empty;
+
+        // 랭킹 순위에 따른 테이블 행 배경색을 반환한다.
+        private static Color backgroundForRow(int row) {
+
+            switch (row) {
+                case 0:
+                    return new Color(0xFFF0C2);
+
+                case 1:
+                    return new Color(0xE4F0FC);
+
+                case 2:
+                    return new Color(0xFFE5D0);
+
+                default:
+                    return row % 2 == 0
+                            ? CampusArt.WHITE
+                            : new Color(0xF8F3EA);
+            }
+        }
     }
 
-    public void setEntries(List<LeaderboardEntry> entries) {
-        model.setRowCount(0);
-        for (LeaderboardEntry entry : entries) model.addRow(new Object[] {entry.getRank(), entry.getDisplayName(),
-                entry.getRating(), entry.getWins(), entry.getLosses(), entry.getGames()});
+    private JPanel emptyState(){
+        CampusArt.Card empty=CampusArt.card(new GridBagLayout(),CampusArt.GREEN,25);
+        JPanel content=new JPanel();content.setOpaque(false);
+        content.setLayout(new BoxLayout(content,BoxLayout.Y_AXIS));
+        JLabel icon=CampusArt.icon("graduation_cap",120,120);icon.setAlignmentX(Component.CENTER_ALIGNMENT);
+        emptyTitle.setFont(UniversityPixelTheme.font(23,Font.BOLD));
+        emptyTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
+        content.add(icon);content.add(Box.createVerticalStrut(14));content.add(emptyTitle);
+        empty.add(content);return empty;
+    }
+    private JPanel podiumCard(int place,LeaderboardEntry player){
+        Color color=place==1?CampusArt.GOLD:place==2?new Color(0x91B6D9):new Color(0xD99460);
+        CampusArt.Card card=CampusArt.card(new BorderLayout(6,6),color,10);
+        JLabel number=CampusArt.text(place==1?"★ 1위":place==2?"2위":"3위",21,CampusArt.NAVY);
+        number.setHorizontalAlignment(SwingConstants.CENTER);card.add(number,BorderLayout.NORTH);
+        String name=player==null?"—":player.getDisplayName();
+        String score=player==null?"—":String.valueOf(player.getRating());
+        JLabel portrait=CampusArt.icon("avatar_player",70,70);
+        JPanel mid=new JPanel(new FlowLayout(FlowLayout.CENTER,8,0));mid.setOpaque(false);
+        mid.add(portrait);
+        JLabel user=CampusArt.text(name,18,CampusArt.NAVY);
+        if(name.length()>16){user.setText(name.substring(0,13)+"…");user.setToolTipText(name);}
+        mid.add(user);card.add(mid,BorderLayout.CENTER);
+        JLabel elo=CampusArt.text("✦  "+score+" Elo",19,CampusArt.BROWN);
+        elo.setHorizontalAlignment(SwingConstants.CENTER);card.add(elo,BorderLayout.SOUTH);
+        return card;
+    }
+    public void setEntries(List<LeaderboardEntry> entries){
+        model.setRowCount(0);podium.removeAll();
+        for(LeaderboardEntry entry:entries)model.addRow(new Object[]{entry.getRank(),entry.getDisplayName(),
+            entry.getRating(),entry.getWins(),entry.getLosses(),entry.getGames()});
+        LeaderboardEntry[] best=new LeaderboardEntry[3];
+        for(LeaderboardEntry entry:entries){if(entry.getRank()>=1&&entry.getRank()<=3)best[entry.getRank()-1]=entry;}
+        podium.add(podiumCard(2,best[1]));podium.add(podiumCard(1,best[0]));podium.add(podiumCard(3,best[2]));
+        podium.revalidate();podium.repaint();
         if (entries.isEmpty()) {
             emptyTitle.setText("전적 없음");
-            views.show(body, "empty");
-        } else views.show(body, "table");
-        setStatus(entries.isEmpty() ? "" : entries.size() + "명");
-    }
-    public void setStatus(String text) { status.setText(text); }
-    /** 조회 실패. 이전 목록이 없으면 빈 화면 안내도 실패 내용으로 바꾼다. */
-    public void setError(String text) {
-        setStatus(text);
-        if (model.getRowCount() == 0) {
-            emptyTitle.setText("랭킹을 불러오지 못했습니다");
-            views.show(body, "empty");
+            views.show(body, EMPTY_VIEW);
         }
+        else views.show(body,"table");
+        setStatus(entries.isEmpty()?"":entries.size()+"명");
     }
-    public void setBusy(boolean busy) {
-        reload.setEnabled(!busy);
-        if (busy) {
-            status.setText("랭킹을 불러오는 중...");
-            if (model.getRowCount() == 0) {
-                emptyTitle.setText("랭킹을 불러오는 중...");
-            }
-        }
-    }
-    public void setBackAction(ActionListener action) { back.addActionListener(action); }
-    public void setReloadAction(ActionListener action) { reload.addActionListener(action); }
+    public void setStatus(String text){status.setText(text);}
+    public void setError(String text){setStatus(text);if(model.getRowCount()==0){emptyTitle.setText("랭킹을 불러오지 못했습니다"); views.show(body, EMPTY_VIEW);}}
+    public void setBusy(boolean busy){reload.setEnabled(!busy);if(busy){status.setText("랭킹을 불러오는 중...");if(model.getRowCount()==0)emptyTitle.setText("랭킹을 불러오는 중...");}}
+    public void setBackAction(ActionListener action){back.addActionListener(action);}
+    public void setReloadAction(ActionListener action){reload.addActionListener(action);}
 }

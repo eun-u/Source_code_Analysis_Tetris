@@ -7,6 +7,7 @@ import java.util.function.LongSupplier;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import kr.ac.jbnu.se.tetris.app.MonsterSession;
+import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.battle.BattleResult;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
@@ -14,6 +15,7 @@ import kr.ac.jbnu.se.tetris.ui.ScreenRouter;
 
 /** 로컬 전투의 시계·AI 실행을 소유하는 EDT 전용 대전 어댑터 */
 public final class LocalMatchSession implements MatchSession {
+    private static final String SESSION_NOT_RUNNING = "SESSION_NOT_RUNNING";
     private final MonsterSession engine;
     private final LongSupplier clock;
     private final Timer gravity;
@@ -43,14 +45,15 @@ public final class LocalMatchSession implements MatchSession {
         boolean live = phase == SessionPhase.RUNNING || phase == SessionPhase.PAUSED;
         return new SessionSnapshot(engine.getMatchId(), SessionMode.STORY_PVE, phase,
                 engine.getLocalParticipantId(), engine.getMatchId(), closed || failure != null ? null : state,
-                new SessionCapabilities(phase == SessionPhase.RUNNING, live, false, live));
+                new SessionCapabilities(phase == SessionPhase.RUNNING, live,
+                        phase == SessionPhase.RUNNING, live));
     }
 
     @Override public long submit(PlayerIntent intent) {
         requireOpen();
         if (intent == null) throw new IllegalArgumentException("Intent required");
         long id = ++requestId;
-        if (!getSnapshot().getCapabilities().canSubmit()) return reject(id, "SESSION_NOT_RUNNING");
+        if (!getSnapshot().getCapabilities().canSubmit()) return reject(id, SESSION_NOT_RUNNING);
         if (intent.getItemUse() == null) engine.submit(intent.getType());
         else engine.submitItem(intent.getItemUse());
         publishResult(id, engine.getLastBattleResult());
@@ -59,7 +62,7 @@ public final class LocalMatchSession implements MatchSession {
 
     @Override public long requestPause(boolean paused) {
         requireOpen(); long id = ++requestId;
-        if (engine.isFinished() || failure != null) return reject(id, "SESSION_NOT_RUNNING");
+        if (engine.isFinished() || failure != null) return reject(id, SESSION_NOT_RUNNING);
         if (paused == engine.isPaused()) {
             deferOutcome(new CommandOutcome(id, true, null, engine.getMatchId(),
                     engine.getBattleState().getVersion()));
@@ -72,7 +75,7 @@ public final class LocalMatchSession implements MatchSession {
 
     @Override public long leave() {
         requireOpen(); long id = ++requestId;
-        if (engine.isFinished()) return reject(id, "SESSION_NOT_RUNNING");
+        if (engine.isFinished()) return reject(id, SESSION_NOT_RUNNING);
         publishResult(id, engine.leave()); stopClock(); return id;
     }
 
@@ -120,8 +123,8 @@ public final class LocalMatchSession implements MatchSession {
         if (closed || failure != null || engine.isPaused() || engine.isFinished()) return;
         BattleResult previous = engine.getLastBattleResult();
         try {
-            engine.pulse(clock.getAsLong());
-            if (engine.getLastBattleResult() != previous) publish(null, engine.getLastBattleResult());
+            List<BattleEvent> events = engine.pulseAndCollectEvents(clock.getAsLong());
+            if (!events.isEmpty() || engine.getLastBattleResult() != previous) publishEvents(null, events);
         } catch (RuntimeException error) {
             failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
             engine.pause(); stopClock(); publish(null, null);
@@ -158,9 +161,11 @@ public final class LocalMatchSession implements MatchSession {
         SwingUtilities.invokeLater(() -> { if (!closed) publish(outcome, null); });
     }
     private void publish(CommandOutcome outcome, BattleResult result) {
+        publishEvents(outcome, result == null ? Collections.emptyList() : result.getEvents());
+    }
+    private void publishEvents(CommandOutcome outcome, List<BattleEvent> events) {
         if (engine.isFinished()) stopClock();
-        SessionUpdate update = new SessionUpdate(getSnapshot(), result == null
-                ? Collections.emptyList() : result.getEvents(), outcome);
+        SessionUpdate update = new SessionUpdate(getSnapshot(), events, outcome);
         for (ListenerSlot slot : new ArrayList<ListenerSlot>(listeners)) {
             if (slot.active && !closed) slot.listener.onUpdate(update);
         }

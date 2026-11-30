@@ -23,15 +23,13 @@ import kr.ac.jbnu.se.tetris.story.StageCatalog;
 /** 현재 화면에서 실제 전투 엔진으로 패배·재도전·9전투 해금·최종 종료를 확인한다. */
 public final class StoryFlowTest {
     public static void main(String[] args) throws Exception {
-        final SeongeunApplication[] holder = new SeongeunApplication[1];
-        try {
+        try (EdtApplicationFixture fixture = EdtApplicationFixture.open(new Random(20260928L), null)) {
+            SeongeunApplication app = fixture.get();
             edt(() -> {
-                holder[0] = new SeongeunApplication(new Random(20260928L), null);
-                button(holder[0].getScreens(), "lobbyStory").doClick();
-                check("STORY_STAGE".equals(holder[0].getCurrentScreen()), "스토리 선택 화면");
-                button(holder[0].getScreens(), "storyStart").doClick();
+                button(app.getScreens(), "lobbyStory").doClick();
+                check("STORY_STAGE".equals(app.getCurrentScreen()), "스토리 선택 화면");
+                button(app.getScreens(), "storyStart").doClick();
             });
-            SeongeunApplication app = holder[0];
             String first = onEdt(() -> opponent(app));
             edt(() -> {
                 for (int i = 0; i < 100 && !finished(app); i++) app.submit(GameAction.Type.HARD_DROP);
@@ -45,6 +43,8 @@ public final class StoryFlowTest {
             });
 
             int encounter = 0;
+            // 기대 코인: 첫 클리어는 등급별 전액(일반 30/정예 50/보스 80), 재클리어는 전액의 20%.
+            final int[] coins = { onEdt(() -> app.getSaveData().getCoins()) };
             for (Stage stage : StageCatalog.loadDefault().getStages()) {
                 for (MonsterSpec monster : stage.getEncounters()) {
                     final int index = encounter;
@@ -53,6 +53,9 @@ public final class StoryFlowTest {
                     await(() -> "RESULT".equals(app.getCurrentScreen()), "레벨 " + (index + 1) + " 승리 결과");
                     check(onEdt(() -> app.getCampaignProgress().isEncounterCleared(monster.getId())),
                             "레벨 " + (index + 1) + " 진행 상태 저장");
+                    coins[0] += firstClearReward(monster);
+                    check(onEdt(() -> app.getSaveData().getCoins()) == coins[0],
+                            "레벨 " + (index + 1) + " 첫 클리어 보상 " + firstClearReward(monster) + "코인");
                     if (encounter == 0) {
                         edt(() -> {
                             button(app.getScreens(), "다시 도전").doClick();
@@ -60,6 +63,9 @@ public final class StoryFlowTest {
                             winUsingRealEngine(app);
                         });
                         await(() -> "RESULT".equals(app.getCurrentScreen()), "승리 재도전 결과");
+                        coins[0] += firstClearReward(monster) / 5;
+                        check(onEdt(() -> app.getSaveData().getCoins()) == coins[0],
+                                "재클리어 보상은 첫 클리어의 20% (" + firstClearReward(monster) / 5 + "코인)");
                     }
                     if (encounter < 8) {
                         edt(() -> {
@@ -82,8 +88,6 @@ public final class StoryFlowTest {
                 }
             }
             check(encounter == 9, "정확히 아홉 전투");
-        } finally {
-            edt(() -> { if (holder[0] != null) holder[0].close(); });
         }
         System.out.println("PASS StoryFlowTest: current UI, 9 encounters, loss retry, win replay, final clock stop");
     }
@@ -164,6 +168,14 @@ public final class StoryFlowTest {
         while (!onEdt(() -> condition.getAsBoolean()) && System.nanoTime() < deadline) Thread.sleep(10);
         check(onEdt(() -> condition.getAsBoolean()), label);
     }
+    private static int firstClearReward(MonsterSpec monster) {
+        switch (monster.getTier()) {
+            case NORMAL: return 30;
+            case ELITE: return 50;
+            default: return 80;
+        }
+    }
+
     private static void check(boolean value, String label) {
         if (!value) throw new AssertionError(label);
     }

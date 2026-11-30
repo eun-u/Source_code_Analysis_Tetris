@@ -2,6 +2,7 @@ package kr.ac.jbnu.se.tetris.app;
 
 import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
@@ -168,50 +169,70 @@ public final class MonsterSession implements PlaySession {
         }
     }
     @Override public void pulse(long nowNanos) {
-        if (closed || isPaused() || isFinished()) return;
-        GameState opponent = getOpponentState();
-        AIPlan ready = ai.poll(opponent);
+        pulseAndCollectEvents(nowNanos);
+    }
+
+    /** Apply one AI plan and return every event it produced in command order. */
+    public List<BattleEvent> pulseAndCollectEvents(long nowNanos) {
+        if (closed || isPaused() || isFinished()) return Collections.emptyList();
+        AIPlan ready = ai.poll(getOpponentState());
+        List<BattleResult> steps = new ArrayList<BattleResult>();
         if (ready != null) {
-            lastPlan = ready;
-            int accepted = 0;
-            for (GameAction.Type action : ready.getActions()) {
-                BattleResult result = battle.submit(opponentParticipantId, action);
-                lastBattleResult = result;
-                if (!result.isAccepted()) break;
-                accepted++;
-                if (isFinished()) break;
-            }
-            PolicyDecision decision = ready.getPolicyDecision();
-            if (decision != null && accepted > 0 && accepted == ready.getActions().size()) {
-                previousWeights = decision.getWeights(); policyState = decision.getNextPolicyState();
-            }
-            if (!isFinished() && accepted == ready.getActions().size()) useOneMonsterItem();
+            applyPlan(ready, steps);
             nextDecisionNanos = nowNanos + actionDelayNanos;
         }
-        opponent = getOpponentState();
-        if (!isFinished() && nowNanos >= nextDecisionNanos && !ai.isThinking()
-                && opponent.getActivePiece() != null && !opponent.isAwaitingSpawn()) {
-            ai.request(new AIContext(matchId, opponent, battle.getState().getParticipant(opponentParticipantId).getHp(),
-                    battle.getState().getParticipant(opponentParticipantId).getMaxHp(), profile.snapshot(),
-                    nextDecisionId++, previousWeights, policyState));
-        }
+        requestDecisionIfReady(nowNanos);
+        return steps.isEmpty() ? Collections.emptyList() : BattleResult.combine(steps).getEvents();
     }
+
+    /** AI가 확정한 계획의 동작을 순서대로 제출하고, 전부 수락되면 정책 상태 갱신과 아이템 사용까지 진행한다. */
+    private void applyPlan(AIPlan plan, List<BattleResult> steps) {
+        lastPlan = plan;
+        int accepted = submitPlanActions(plan, steps);
+        boolean allAccepted = accepted == plan.getActions().size();
+        PolicyDecision decision = plan.getPolicyDecision();
+        if (decision != null && accepted > 0 && allAccepted) {
+            previousWeights = decision.getWeights();
+            policyState = decision.getNextPolicyState();
+        }
+        if (!isFinished() && allAccepted) useOneMonsterItem(steps);
+    }
+
+    /** 거절되거나 전투가 끝나기 전까지 수락된 동작 수를 돌려준다. */
+    private int submitPlanActions(AIPlan plan, List<BattleResult> steps) {
+        int accepted = 0;
+        for (GameAction.Type action : plan.getActions()) {
+            BattleResult result = battle.submit(opponentParticipantId, action);
+            lastBattleResult = result;
+            steps.add(result);
+            if (!result.isAccepted()) break;
+            accepted++;
+            if (isFinished()) break;
+        }
+        return accepted;
+    }
+
+    private void requestDecisionIfReady(long nowNanos) {
+        GameState opponent = getOpponentState();
+        if (isFinished() || nowNanos < nextDecisionNanos || ai.isThinking()
+                || opponent.getActivePiece() == null || opponent.isAwaitingSpawn()) return;
+        ParticipantState self = battle.getState().getParticipant(opponentParticipantId);
+        ai.request(new AIContext(matchId, opponent, self.getHp(), self.getMaxHp(), profile.snapshot(),
+                nextDecisionId++, previousWeights, policyState));
+    }
+
     /** AI 배치가 확정된 뒤 사용 가능한 수동 아이템 한 개만 사용한다. */
-    private void useOneMonsterItem() {
+    private void useOneMonsterItem(List<BattleResult> steps) {
         BattleState state = battle.getState();
         ParticipantState self = state.getParticipant(opponentParticipantId);
         ParticipantState player = state.getParticipant(localParticipantId);
-        for (String item : self.getItems()) {
-            String target = opponentParticipantId;
-            if ("heal".equals(item) && self.getHp() == self.getMaxHp()) continue;
-            if ("fever_charge".equals(item) && self.isFeverActive()) continue;
-            if ("time_warp".equals(item) && self.getTimeWarpRemainingMillis() > 0) continue;
-            if ("nullify".equals(item) && player.getItems().isEmpty()) continue;
-            if ("garbage_bomb".equals(item) || "nullify".equals(item)) target = localParticipantId;
-            if ("damage_boost".equals(item) || "shield".equals(item)) continue;
-            BattleResult used = battle.submitItem(opponentParticipantId,
-                    new GameAction.ItemUse(item, target));
-            if (used.isAccepted()) { lastBattleResult = used; break; }
+        for (GameAction.ItemUse item : MonsterItemPolicy.candidates(self, player)) {
+            BattleResult used = battle.submitItem(opponentParticipantId, item);
+            steps.add(used);
+            if (used.isAccepted()) {
+                lastBattleResult = used;
+                break;
+            }
         }
     }
     public BattleResult submitItem(GameAction.ItemUse item) {
