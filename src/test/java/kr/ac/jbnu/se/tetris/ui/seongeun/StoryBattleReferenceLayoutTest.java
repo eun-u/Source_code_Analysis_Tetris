@@ -13,7 +13,7 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.BackgroundSkinAssets;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelArena;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.BattlePanel;
 
-/** Guards the story reference layout without changing the PvP two-board screen. */
+/** Guards the story layout and the illustrated PvP layout. */
 public final class StoryBattleReferenceLayoutTest {
     private StoryBattleReferenceLayoutTest() { }
 
@@ -33,8 +33,8 @@ public final class StoryBattleReferenceLayoutTest {
                 panel.doLayout();
                 Rectangle player = boundsInPanel(panel.getPlayerBoard(), panel);
                 Rectangle enemy = boundsInPanel(panel.getEnemyBoard(), panel);
-                require(player.width == enemy.width && player.height == enemy.height,
-                        "Online battle boards must remain equal size");
+                require(player.width > enemy.width && player.height > enemy.height,
+                        "Online battle should emphasize the local board");
                 require(!player.intersects(enemy), "Online battle boards intersect");
             } catch (Exception e) { throw new RuntimeException(e); }
             finally { panel.removeAll(); }

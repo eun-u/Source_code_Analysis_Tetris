@@ -47,6 +47,7 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.BattleDialogue;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.BattleLog;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.GarbageMeter;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.MiniPiecePreview;
+import kr.ac.jbnu.se.tetris.ui.seongeun.components.OnlineBattleGuideBar;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.OreFlightLayer;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelArena;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelButton;
@@ -57,8 +58,7 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.CampusArt;
 import kr.ac.jbnu.se.tetris.ui.seongeun.model.PlayerData;
 
 /**
- * PvE에서는 양쪽 캐릭터 사이에 크기가 다른 두 보드와 HOLD/NEXT를 배치한다.
- * 온라인에서는 서로 같은 크기의 보드 두 개와 가운데 전투 무대를 유지한다.
+ * PvE와 PvP 모두 캠퍼스 풍경 위에서 캐릭터, 보드, HUD가 서로 가리지 않도록 배치한다.
  */
 public class BattlePanel extends JPanel implements Scrollable {
     private static final Color BG = UniversityPixelTheme.BG, TEXT = UniversityPixelTheme.TEXT;
@@ -125,8 +125,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         return label;
     }
 
-    // Keep story feedback above FEVER and inside the lane to the left of the player board.
-    // Online feedback retains its original bottom placement.
+    // Keep story feedback above FEVER; PvP feedback uses the gap below the top bar.
     private void layoutStatusBanner() {
         int width = getWidth(), height = getHeight();
         if (width <= 0 || height <= 0) return;
@@ -137,7 +136,10 @@ public class BattlePanel extends JPanel implements Scrollable {
         int desired = status.getFontMetrics(status.getFont()).stringWidth(message) + 53;
         int bannerX = side + 4;
         int bannerY = height - bottom + 7;
-        if (!online) {
+        if (online) {
+            bannerY = topBar.getY() + topBar.getHeight() + 8;
+            available = Math.min(available, Math.max(180, width / 3));
+        } else {
             int footerHeight = clamp(Math.round(height * .123f), 96, 136);
             int footerBottom = Math.max(35, margin / 2 + 19);
             int footerTop = height - footerBottom - footerHeight;
@@ -147,6 +149,7 @@ public class BattlePanel extends JPanel implements Scrollable {
             available = Math.min(available, Math.max(1, playerBoard.getX() - bannerX - 10));
         }
         int bubbleWidth = Math.min(available, Math.max(160, desired));
+        if (online) bannerX = Math.max(side, (width - bubbleWidth) / 2);
         Rectangle bounds = new Rectangle(bannerX, bannerY, bubbleWidth, 38);
         if (!bounds.equals(status.getBounds())) status.setBounds(bounds);
         status.setVisible(!message.trim().isEmpty());
@@ -187,6 +190,7 @@ public class BattlePanel extends JPanel implements Scrollable {
     private final JPanel pveHoldPanel = battlePreviewFrame(new BorderLayout(0, 3));
     private final JPanel pveNextPanel = battlePreviewFrame(null);
     private final JPanel pveFooter = new JPanel(null);
+    private final OnlineBattleGuideBar onlineGuideBar = new OnlineBattleGuideBar();
     private final JPanel pveFeverPanel = new JPanel(null) {
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
@@ -263,6 +267,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         add(pveHoldPanel);
         add(pveNextPanel);
         add(pveFooter);
+        add(onlineGuideBar);
         add(arena);
         add(battleLog);
         // The battle log overlays the wide stage, but does not intercept mouse events.
@@ -452,7 +457,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         parent.add(heading);
     }
 
-    /** 두 전투 모드 모두 캠퍼스 풍경 위에 같은 강의동 외벽을 그린다. */
+    /** 캠퍼스 전투 배경 위에 실제 Swing 보드와 장식 프레임을 분리해 그린다. */
     @Override protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
         Graphics2D g = (Graphics2D) graphics.create();
@@ -480,28 +485,20 @@ public class BattlePanel extends JPanel implements Scrollable {
     }
 
     private void paintOnlineShell(Graphics2D g) {
-        int margin = pveMargin(getWidth(), getHeight());
-        int side = margin + 12, top = margin + 54, bottom = margin + 23;
-        BattleFacade.paintCommonShell(g, getWidth(), getHeight(), margin, side, top, bottom,
-                BattleFacade.onlineBackdrop());
-        if (arena.getWidth() <= 0 || playerBoard.getWidth() <= 0 || enemyBoard.getWidth() <= 0) return;
-        int bodyBottom = getHeight() - bottom;
-        // PvP에서는 두 보드가 같은 크기로 무대를 사이에 두고 대칭을 이룬다.
+        BufferedImage backdrop = BattleFacade.pveBackdrop(null, "university");
+        if (backdrop != null) BattleFacade.paintBackdropCover(g, backdrop, getWidth(), getHeight());
+        else {
+            g.setColor(new Color(0xA1CBE9));
+            g.fillRect(0, 0, getWidth(), getHeight());
+        }
+        if (playerBoard.getWidth() <= 0 || enemyBoard.getWidth() <= 0) return;
         Rectangle opponent = SwingUtilities.convertRectangle(enemyBoard.getParent(),
                 enemyBoard.getBounds(), this);
-        BattleFacade.paintPillar(g, opponent.x + opponent.width, GAP, top, bodyBottom);
-        BattleFacade.paintPillar(g, arena.getX() + arena.getWidth(), GAP, top, bodyBottom);
-        BattleFacade.paintPillar(g, playerBoard.getX() + playerBoard.getWidth(), GAP, top, bodyBottom);
-        g.setColor(BattleFacade.EDGE);
-        g.drawRect(arena.getX() - 1, arena.getY() - 1, arena.getWidth() + 1, arena.getHeight() + 1);
-        BattleFacade.paintBoardFacade(g, opponent);
-        BattleFacade.paintBoardFacade(g, playerBoard.getBounds());
-        g.setColor(UniversityPixelTheme.LINE);
-        g.drawLine(rightColumn.getX() - 5, top + 14,
-                rightColumn.getX() - 5, bodyBottom - 14);
+        StoryBattleFrame.drawBoard(g, playerBoard.getBounds(), "내 보드");
+        StoryBattleFrame.drawBoard(g, opponent, "상대 보드");
     }
 
-    /** PvE는 중앙 보드와 양옆 캐릭터, 하단 아이템 HUD를 사용한다. PvP는 기존 방식 유지. */
+    /** Both modes keep the active board cells separate from their decorative frames. */
     @Override public void doLayout() {
         int width = getWidth(), height = getHeight();
         if (width <= 0 || height <= 0) return;
@@ -510,18 +507,21 @@ public class BattlePanel extends JPanel implements Scrollable {
         int side = margin + 12, top = margin + 68;
         int bottom = online ? margin + 23 : Math.max(35, margin / 2 + 19);
         int headerHeight = clamp(Math.round(height * .073f), 54, 74);
+        int illustratedHeaderHeight = online ? clamp(Math.round(height * .082f), 64, 104) : headerHeight;
         topBar.setBounds(side + 4, margin + 6, Math.max(0, width - side * 2 - 8),
-                online ? 50 : headerHeight);
+                illustratedHeaderHeight);
         resultTestButton.setVisible(false);
         if (online) {
-            showPveHud(false);
-            enemyColumn.setVisible(true);
-            layoutOnline(width, side, top, Math.max(100, height - top - bottom));
+            showPveHud(true);
+            playerName.setVisible(false);
+            garbage.setVisible(false);
+            layoutOnline(width, side);
             layoutStatusBanner();
             return;
         }
 
         showPveHud(true);
+        garbage.setVisible(true);
         enemyColumn.setVisible(true);
         playerName.setVisible(false);
         int interiorWidth = Math.max(0, width - side * 2);
@@ -584,46 +584,71 @@ public class BattlePanel extends JPanel implements Scrollable {
         pveHoldPanel.setVisible(pve);
         pveNextPanel.setVisible(pve);
         pveFooter.setVisible(pve);
+        onlineGuideBar.setVisible(online);
         // Enemy game state is already updated in setState(); PvE now renders it too.
         enemyColumn.setVisible(true);
         enemyName.setVisible(!pve);
         enemyStatus.setVisible(!pve);
         arena.setWidePve(pve);
-        battleLog.setVisible(pve);
+        battleLog.setVisible(pve && !online);
     }
 
-    /** 온라인에서는 양쪽 보드가 같은 크기이고 무대가 공격 교차로가 된다. */
-    private void layoutOnline(int width, int side, int areaTop, int areaHeight) {
-        int areaWidth = Math.max(0, width - side * 2);
-        int leftWidth = clamp(Math.round(width * 0.115f), 86, 120);
-        int rightWidth = clamp(Math.round(width * 0.105f), 80, 108);
-        int minimumArena = Math.max(120, Math.round(width * 0.16f));
-        int fixed = leftWidth + rightWidth + METER + 2 + GAP * 4 + minimumArena;
-        // 상대의 이름과 두 줄 기록이 보드 위아래에 들어갈 세로 여백을 남긴다.
-        int cell = Math.max(9, Math.min((areaHeight - 76) / 22, (areaWidth - fixed - 24) / 20));
-        int boardWidth = cell * 10 + 2, boardHeight = cell * 22 + 2;
-        int boardY = areaTop + (areaHeight - boardHeight) / 2;
-        int arenaWidth = Math.max(minimumArena, areaWidth - (leftWidth + rightWidth
-                + METER + 2 + GAP * 4 + boardWidth * 2));
+    /** PvP reference: HOLD / large own board / NEXT / small rival board / two outside avatars. */
+    private void layoutOnline(int width, int side) {
+        int height = getHeight();
+        int guideHeight = clamp(Math.round(height * .055f), 48, 64);
+        int guideBottom = Math.max(8, pveMargin(width, height) / 3);
+        int guideY = height - guideBottom - guideHeight;
+        onlineGuideBar.setBounds(side, guideY, Math.max(1, width - side * 2), guideHeight);
 
-        int arenaX = side + boardWidth + GAP;
-        int meterX = arenaX + arenaWidth + GAP;
-        int playerX = meterX + METER + 2;
-        int leftX = playerX + boardWidth + GAP;
-        int rightX = leftX + leftWidth + GAP;
-        leftColumn.setBounds(leftX, boardY, leftWidth, boardHeight);
-        playerBoard.setBounds(playerX, boardY, boardWidth, boardHeight);
-        playerName.setBounds(playerX, boardY - 20, boardWidth, 17);
-        playerName.setVisible(true);
-        garbage.setBounds(meterX, boardY + 1, METER, boardHeight - 2);
-        arena.setBounds(arenaX, areaTop, arenaWidth, areaHeight);
-        battleLog.setBounds(arenaX + 8, areaTop + 8,
-                Math.max(1, arenaWidth - 16), BattleLog.preferredHeight());
-        enemyColumn.setBounds(side, boardY - 20, boardWidth, boardHeight + 57);
-        enemyName.setBounds(0, 0, boardWidth, 17);
-        enemyBoard.setBounds(0, 20, boardWidth, boardHeight);
-        enemyStatus.setBounds(0, boardHeight + 23, boardWidth, 34);
-        rightColumn.setBounds(rightX, boardY, rightWidth, boardHeight);
+        int footerHeight = clamp(Math.round(height * .115f), 96, 136);
+        int footerY = guideY - footerHeight - 8;
+        int top = topBar.getY() + topBar.getHeight() + clamp(Math.round(height * .04f), 24, 45);
+        int usableHeight = Math.max(220, footerY - top - 18);
+        int cell = Math.max(9, Math.min(40, Math.min(usableHeight / 22, Math.round(width * .021f))));
+        int enemyCell = Math.max(8, Math.round(cell * .85f));
+        int boardWidth = cell * 10 + 2, boardHeight = cell * 22 + 2;
+        int enemyWidth = enemyCell * 10 + 2, enemyHeight = enemyCell * 22 + 2;
+        int boardX = Math.round(width * .255f);
+        int boardY = top + Math.max(0, (usableHeight - boardHeight) / 2);
+        int enemyX = Math.round(width * .635f);
+        int enemyY = boardY + Math.max(36, (boardHeight - enemyHeight) / 2);
+
+        playerBoard.setBounds(boardX, boardY, boardWidth, boardHeight);
+        enemyColumn.setBounds(enemyX, enemyY, enemyWidth, enemyHeight);
+        enemyBoard.setBounds(0, 0, enemyWidth, enemyHeight);
+        enemyName.setBounds(0, 0, 0, 0);
+        enemyStatus.setBounds(0, 0, 0, 0);
+
+        int hudWidth = clamp(Math.round(width * .073f), 70, 108);
+        int holdHeight = width < 950 ? 101 : 138;
+        pveHoldPanel.setBounds(boardX - hudWidth - 23, boardY + 26, hudWidth, holdHeight);
+        pveNextPanel.setBounds(boardX + boardWidth + 23, boardY + 26,
+                hudWidth, clamp(Math.round(height * .33f), 224, 345));
+
+        int arenaTop = topBar.getY() + topBar.getHeight() + 4;
+        arena.setBounds(side, arenaTop, Math.max(1, width - 2 * side),
+                Math.max(1, footerY - arenaTop));
+        arena.setStorySafeLanes(boardX - hudWidth - 27 - side,
+                enemyX + enemyWidth + 24 - side);
+        battleLog.setBounds(side, top, 1, 1);
+
+        int itemGap = clamp(Math.round(width * .008f), 7, 12);
+        int itemSize = Math.min(clamp(Math.round(width * .085f), 55, 115), footerHeight - 7);
+        int groupWidth = itemSize * pveSlots.length + itemGap * (pveSlots.length - 1);
+        int footerWidth = Math.max(1, width - side * 2);
+        pveFooter.setBounds(side, footerY, footerWidth, footerHeight);
+        int itemStartX = footerWidth - groupWidth;
+        int feverWidth = Math.min(Math.round(footerWidth * .43f), itemStartX - 16);
+        pveFeverPanel.setBounds(0, 2, Math.max(150, feverWidth), footerHeight - 5);
+        for (int i = 0; i < pveSlots.length; i++) {
+            pveSlots[i].setBounds(itemStartX + i * (itemSize + itemGap),
+                    footerHeight - itemSize - 2, itemSize, itemSize);
+        }
+        int labelY = clamp((footerHeight - 65) / 2, 6, 28);
+        pveFeverLabel.setBounds(56, labelY, Math.max(40, feverWidth - 70), 23);
+        pveFeverBar.setBounds(17, labelY + 29, Math.max(20, feverWidth - 105), 27);
+        pveFeverPercent.setBounds(feverWidth - 78, labelY + 25, 62, 30);
     }
 
     private static int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
@@ -827,9 +852,9 @@ public class BattlePanel extends JPanel implements Scrollable {
         int x = event.getItemSourceX(), y = event.getItemSourceY();
         int index = event.getItemSlotIndex();
         if (x < 0 || x >= 10 || y < 0 || y >= 22 || index < 0 || index >= slots.length
-                || playerBoard.getWidth() <= 0 || (online ? slots[index] : pveSlots[index]).getWidth() <= 0) return false;
+                || playerBoard.getWidth() <= 0 || pveSlots[index].getWidth() <= 0) return false;
         Point from = SwingUtilities.convertPoint(playerBoard, playerBoard.cellCenter(x, y), this);
-        JButton targetSlot = online ? slots[index] : pveSlots[index];
+        JButton targetSlot = pveSlots[index];
         Point to = SwingUtilities.convertPoint(targetSlot,
                 new Point(targetSlot.getWidth() / 2, targetSlot.getHeight() / 2), this);
         oreFlights.launch(from, to, targetSlot.getWidth(), targetSlot.getHeight());
@@ -918,6 +943,8 @@ public class BattlePanel extends JPanel implements Scrollable {
 
     private void updateStatsAndPreviews(GameState game) {
         stats.setText("<html>LINES " + game.getLinesCleared() + "<br>COMBO " + Math.max(0, game.getCombo()) + "</html>");
+        onlineGuideBar.setStats(game.getLinesCleared(), Math.max(0, game.getCombo()),
+                previousLocal == null ? 0 : previousLocal.getPendingGarbageLines());
         holdPreview.setPiece(game.getHoldPiece(), game.getHoldItemId() != null,
                 game.getHoldOreCellIndex());
         pveHoldPreview.setPiece(game.getHoldPiece(), game.getHoldItemId() != null,
@@ -1008,7 +1035,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         if (System.currentTimeMillis() >= feedbackUntil) {
             status.setForeground(UniversityPixelTheme.TEXT);
             status.setText(state.getStatus() == BattleState.Status.PAUSED ? "일시정지 · P 키로 계속"
-                    : online ? "줄을 지우면 공격 · 여러 줄을 한 번에, 연속으로 지울수록 강해집니다 · ESC 포기"
+                    : online ? ""
                     : "");
             layoutStatusBanner();
         }
