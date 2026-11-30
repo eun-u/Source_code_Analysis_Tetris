@@ -20,6 +20,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import kr.ac.jbnu.se.tetris.auth.AuthIdentity;
 import kr.ac.jbnu.se.tetris.auth.AuthException;
 import kr.ac.jbnu.se.tetris.auth.TokenVerifier;
+import kr.ac.jbnu.se.tetris.app.session.OnlineMatchSession;
+import kr.ac.jbnu.se.tetris.app.session.SessionPhase;
+import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
+import kr.ac.jbnu.se.tetris.core.GameAction;
+import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RoomCommand;
@@ -153,6 +158,7 @@ public final class RenderGameServerTest {
         invalidatedMatchIsTerminal(verifier);
         pvpGravityFollowsRealTime(verifier);
         timeWarpSlowsOnlyItsUserOnServer(verifier);
+        onlineSessionUsesItemOnServer(verifier);
         pvpSpeedsUpAfterOneMinuteOnServer(verifier);
         roomCodesAreShortAndAvoidExistingRooms(verifier);
         lostFinishResponseKeepsOrder(verifier);
@@ -742,6 +748,139 @@ public final class RenderGameServerTest {
             if (a != null) a.client.close();
             if (b != null) b.client.close();
             server.close();
+        }
+    }
+
+    /** The desktop session must relay item requests through its real WebSocket transport. */
+    private static void onlineSessionUsesItemOnServer(TokenVerifier verifier) throws Exception {
+        RenderGameServer server = new RenderGameServer(verifier, new TestStore(), ADMIN, 0);
+        server.start();
+        Probe a = null, b = null;
+        OnlineMatchSession session = null;
+        try {
+            assertEquals(200, request("http://127.0.0.1:" + server.getPort() + "/admin/open",
+                    "POST", "Bearer " + ADMIN));
+            a = connectProbe(USERS[0], server.getPort());
+            b = connectProbe(USERS[1], server.getPort());
+            session = new OnlineMatchSession("online-item-test", a.client);
+            ArrayBlockingQueue<SessionUpdate> sessionUpdates = new ArrayBlockingQueue<SessionUpdate>(512);
+            session.subscribe(sessionUpdates::offer);
+            a.client.send(RoomCommand.createRoom(2));
+            String roomId = a.await(NetworkUpdate.Type.ROOM_STATE).getRoomId();
+            b.client.send(RoomCommand.joinRoom(roomId));
+            b.await(NetworkUpdate.Type.ROOM_STATE);
+            a.client.send(RoomCommand.setReady(true));
+            b.client.send(RoomCommand.setReady(true));
+            a.await(NetworkUpdate.Type.MATCH_STARTED);
+            b.await(NetworkUpdate.Type.MATCH_STARTED);
+            awaitSessionRunning(sessionUpdates);
+
+            PlayerIntent useFever = new PlayerIntent(GameAction.Type.USE_ITEM,
+                    new GameAction.ItemUse("fever_charge", USERS[0]));
+            long unowned = session.submit(useFever);
+            SessionUpdate rejected = awaitSessionOutcome(sessionUpdates, unowned);
+            if (rejected.getOutcome().isAccepted()
+                    || !"ITEM_NOT_OWNED".equals(rejected.getOutcome().getReasonCode()))
+                throw new AssertionError("Unowned item must be rejected by server: "
+                        + rejected.getOutcome().getReasonCode());
+            if (!session.getSnapshot().getCapabilities().canUseItems())
+                throw new AssertionError("Running online match must offer item use");
+
+            giveItem(server, roomId, USERS[0], "fever_charge");
+            long owned = session.submit(useFever);
+            SessionUpdate accepted = awaitSessionOutcome(sessionUpdates, owned);
+            if (!accepted.getOutcome().isAccepted())
+                throw new AssertionError("Owned item rejected: " + accepted.getOutcome().getReasonCode());
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            boolean applied = false;
+            while (System.nanoTime() < until) {
+                SessionUpdate update = sessionUpdates.poll(100, TimeUnit.MILLISECONDS);
+                if (update == null || update.getSnapshot().getBattleState() == null) continue;
+                kr.ac.jbnu.se.tetris.battle.BattleState state = update.getSnapshot().getBattleState();
+                if (state.getParticipant(USERS[0]).getFever() == 20
+                        && state.getParticipant(USERS[1]).getFever() == 0
+                        && state.getParticipant(USERS[0]).getItems().isEmpty()) {
+                    applied = true;
+                    break;
+                }
+            }
+            if (!applied) throw new AssertionError("Server did not consume item and charge only local fever");
+
+            giveItem(server, roomId, USERS[0], "nullify");
+            giveItem(server, roomId, USERS[1], "shield");
+            long attack = session.submit(new PlayerIntent(GameAction.Type.USE_ITEM,
+                    new GameAction.ItemUse("nullify", USERS[1])));
+            SessionUpdate attackOutcome = awaitSessionOutcome(sessionUpdates, attack);
+            if (!attackOutcome.getOutcome().isAccepted())
+                throw new AssertionError("Opponent-target item rejected: "
+                        + attackOutcome.getOutcome().getReasonCode());
+            Long attackVersion = attackOutcome.getOutcome().getBattleVersion();
+            if (attackVersion == null)
+                throw new AssertionError("Accepted item must identify its authoritative battle version");
+            long attackUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            boolean removed = false;
+            while (System.nanoTime() < attackUntil) {
+                SessionUpdate update = sessionUpdates.poll(100, TimeUnit.MILLISECONDS);
+                if (update == null || update.getSnapshot().getBattleState() == null) continue;
+                kr.ac.jbnu.se.tetris.battle.BattleState state = update.getSnapshot().getBattleState();
+                if (state.getVersion() >= attackVersion.longValue()
+                        && state.getParticipant(USERS[0]).getItems().isEmpty()
+                        && state.getParticipant(USERS[1]).getItems().isEmpty()) {
+                    removed = true;
+                    break;
+                }
+            }
+            if (!removed) throw new AssertionError("Nullify did not consume both items on server");
+            System.out.println("onlineSessionUsesItemOnServer: rejected unowned, applied self and opponent items");
+        } finally {
+            if (session != null) session.close();
+            else if (a != null) a.client.close();
+            if (b != null) b.client.close();
+            server.close();
+        }
+    }
+
+    private static void awaitSessionRunning(ArrayBlockingQueue<SessionUpdate> updates) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < until) {
+            SessionUpdate update = updates.poll(100, TimeUnit.MILLISECONDS);
+            if (update != null && update.getSnapshot().getPhase() == SessionPhase.RUNNING) return;
+        }
+        throw new AssertionError("Online session never reached running phase");
+    }
+
+    private static SessionUpdate awaitSessionOutcome(ArrayBlockingQueue<SessionUpdate> updates,
+                                                      long requestId) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < until) {
+            SessionUpdate update = updates.poll(100, TimeUnit.MILLISECONDS);
+            if (update != null && update.getOutcome() != null
+                    && update.getOutcome().getRequestId() == requestId) return update;
+        }
+        throw new AssertionError("Timed out waiting for session request " + requestId);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void giveItem(RenderGameServer server, String roomId, String userId,
+                                 String itemId) throws Exception {
+        java.lang.reflect.Field roomsField = RenderGameServer.class.getDeclaredField("rooms");
+        roomsField.setAccessible(true);
+        Object room = ((Map<?, ?>) roomsField.get(server)).get(roomId);
+        java.lang.reflect.Field battleField = room.getClass().getDeclaredField("battle");
+        battleField.setAccessible(true);
+        kr.ac.jbnu.se.tetris.battle.BattleManager battle =
+                (kr.ac.jbnu.se.tetris.battle.BattleManager) battleField.get(room);
+        java.lang.reflect.Field partsField = kr.ac.jbnu.se.tetris.battle.BattleManager.class
+                .getDeclaredField("participants");
+        partsField.setAccessible(true);
+        Object participant = ((Map<?, ?>) partsField.get(battle)).get(userId);
+        java.lang.reflect.Field itemsField = participant.getClass().getDeclaredField("items");
+        java.lang.reflect.Field chargesField = participant.getClass().getDeclaredField("itemCharges");
+        itemsField.setAccessible(true);
+        chargesField.setAccessible(true);
+        synchronized (battle) {
+            ((java.util.List<String>) itemsField.get(participant)).add(itemId);
+            ((java.util.List<Integer>) chargesField.get(participant)).add(1);
         }
     }
 

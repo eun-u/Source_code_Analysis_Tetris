@@ -45,7 +45,8 @@ public final class LocalMatchSession implements MatchSession {
         boolean live = phase == SessionPhase.RUNNING || phase == SessionPhase.PAUSED;
         return new SessionSnapshot(engine.getMatchId(), SessionMode.STORY_PVE, phase,
                 engine.getLocalParticipantId(), engine.getMatchId(), closed || failure != null ? null : state,
-                new SessionCapabilities(phase == SessionPhase.RUNNING, live, false, live));
+                new SessionCapabilities(phase == SessionPhase.RUNNING, live,
+                        phase == SessionPhase.RUNNING, live));
     }
 
     @Override public long submit(PlayerIntent intent) {

@@ -51,6 +51,8 @@ public final class G0LifecycleTest {
         long[] submitted = new long[1];
         SwingUtilities.invokeAndWait(() -> {
             session[0] = new LocalMatchSession(new MonsterSession(37));
+            check(session[0].getSnapshot().getCapabilities().canUseItems(),
+                    "running story battle permits item use");
             binding[0] = SessionUiBinding.bind(session[0], update -> {
                 if (update.getOutcome() != null) {
                     check(submitted[0] == update.getOutcome().getRequestId(), "request ID available before result");
@@ -68,6 +70,8 @@ public final class G0LifecycleTest {
             session[0].submit(new PlayerIntent(GameAction.Type.MOVE_RIGHT));
             binding[0].close(); session[0].close(); session[0].close();
             check(session[0].getSnapshot().getPhase() == SessionPhase.CLOSED, "closed snapshot");
+            check(!session[0].getSnapshot().getCapabilities().canUseItems(),
+                    "closed story battle blocks item use");
             check(!session[0].isGravityRunning() && !session[0].isAiTimerRunning(), "no timers after close");
         });
         SwingUtilities.invokeAndWait(() -> { });
