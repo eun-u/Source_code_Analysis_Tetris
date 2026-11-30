@@ -69,7 +69,7 @@ public class BattlePanel extends JPanel implements Scrollable {
     private static final String QUIT_BATTLE_TEXT = "전투 포기 [ESC]";
     private static final String QUIT_BATTLE_TOOLTIP = "현재 전투를 포기하고 로비로 돌아갑니다.";
 
-    // Compact, readable rounded message banner below the FEVER HUD.
+    // Compact, readable rounded message banner above the FEVER HUD.
     private static JLabel createBattleStatusBanner() {
         JLabel banner = new JLabel("") {
             @Override protected void paintComponent(Graphics graphics) {
@@ -125,7 +125,8 @@ public class BattlePanel extends JPanel implements Scrollable {
         return label;
     }
 
-    // Adjust the banner to its message length without covering all item slots.
+    // Keep story feedback above FEVER and inside the lane to the left of the player board.
+    // Online feedback retains its original bottom placement.
     private void layoutStatusBanner() {
         int width = getWidth(), height = getHeight();
         if (width <= 0 || height <= 0) return;
@@ -134,8 +135,19 @@ public class BattlePanel extends JPanel implements Scrollable {
         String message = status.getText() == null ? "" : status.getText();
         int available = Math.max(0, width - side * 2 - 8);
         int desired = status.getFontMetrics(status.getFont()).stringWidth(message) + 53;
+        int bannerX = side + 4;
+        int bannerY = height - bottom + 7;
+        if (!online) {
+            int footerHeight = clamp(Math.round(height * .123f), 96, 136);
+            int footerBottom = Math.max(35, margin / 2 + 19);
+            int footerTop = height - footerBottom - footerHeight;
+            // The FEVER panel fills the footer; this gap keeps feedback fully visible.
+            bannerY = footerTop - 44;
+            // Long messages must not cover the playable cells at the board's bottom.
+            available = Math.min(available, Math.max(1, playerBoard.getX() - bannerX - 10));
+        }
         int bubbleWidth = Math.min(available, Math.max(160, desired));
-        Rectangle bounds = new Rectangle(side + 4, height - bottom + 7, bubbleWidth, 38);
+        Rectangle bounds = new Rectangle(bannerX, bannerY, bubbleWidth, 38);
         if (!bounds.equals(status.getBounds())) status.setBounds(bounds);
         status.setVisible(!message.trim().isEmpty());
     }
@@ -263,6 +275,8 @@ public class BattlePanel extends JPanel implements Scrollable {
         setComponentZOrder(oreFlights, 0);
         // 넓은 투명 무대는 게임 보드와 HUD 뒤에 표시한다.
         setComponentZOrder(arena, getComponentCount() - 1);
+        // 알림창이 FEVER 패널 등의 HUD 뒤로 들어가지 않도록 최상위에 둔다.
+        setComponentZOrder(status, 1);
         showPveHud(true);
     }
 
@@ -498,12 +512,12 @@ public class BattlePanel extends JPanel implements Scrollable {
         int headerHeight = clamp(Math.round(height * .073f), 54, 74);
         topBar.setBounds(side + 4, margin + 6, Math.max(0, width - side * 2 - 8),
                 online ? 50 : headerHeight);
-        layoutStatusBanner();
         resultTestButton.setVisible(false);
         if (online) {
             showPveHud(false);
             enemyColumn.setVisible(true);
             layoutOnline(width, side, top, Math.max(100, height - top - bottom));
+            layoutStatusBanner();
             return;
         }
 
@@ -561,6 +575,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         pveFeverLabel.setBounds(45, feverLabelY, feverWidth - 60, 23);
         pveFeverBar.setBounds(14, feverLabelY + 29, Math.max(20, feverWidth - 99), 27);
         pveFeverPercent.setBounds(feverWidth - 78, feverLabelY + 25, 62, 30);
+        layoutStatusBanner();
     }
 
     private void showPveHud(boolean pve) {
