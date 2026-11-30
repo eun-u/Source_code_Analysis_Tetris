@@ -945,7 +945,7 @@ public final class SeongeunApplication implements AutoCloseable {
     private void useItem(int slot) {
         ScreenRouter.requireEdt();
         if (match == null || !BATTLE_SCREEN.equals(currentScreen)
-                || !match.getSnapshot().getCapabilities().canSubmit()) return;
+                || !match.getSnapshot().getCapabilities().canUseItems()) return;
         SessionSnapshot snapshot = match.getSnapshot();
         BattleState state = snapshot.getBattleState();
         if (state == null) return;
