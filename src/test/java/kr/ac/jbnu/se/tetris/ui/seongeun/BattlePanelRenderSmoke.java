@@ -91,15 +91,14 @@ public final class BattlePanelRenderSmoke {
                 panel.getPlayerBoard().getBounds(), panel);
         Rectangle enemy = SwingUtilities.convertRectangle(panel.getEnemyBoard().getParent(),
                 panel.getEnemyBoard().getBounds(), panel);
-        if (player.width != enemy.width || player.height != enemy.height || player.intersects(enemy))
-            throw new AssertionError("Online boards must be equal-sized and separate");
+        if (player.width <= enemy.width || player.height <= enemy.height || player.intersects(enemy))
+            throw new AssertionError("Online local board must be larger and separate from the rival board");
         PixelArena arena = null;
         for (Component child : panel.getComponents())
             if (child instanceof PixelArena) arena = (PixelArena) child;
-        if (arena == null || enemy.x + enemy.width >= arena.getX()
-                || arena.getX() + arena.getWidth() >= player.x
-                || player.x + player.width > panel.getWidth())
-            throw new AssertionError("Online battle lane must fit between the boards");
+        if (arena == null || player.x >= enemy.x || player.x + player.width >= enemy.x
+                || enemy.x + enemy.width >= panel.getWidth())
+            throw new AssertionError("Online battle boards must fit beside one another");
         Container opponent = panel.getEnemyBoard().getParent();
         for (Component child : opponent.getComponents())
             if (child.getY() < 0 || child.getY() + child.getHeight() > opponent.getHeight())

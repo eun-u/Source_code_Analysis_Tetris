@@ -220,7 +220,9 @@ public final class CartoonBattleTopHud extends JPanel {
         chapter.setFont(UniversityPixelTheme.font(headingFont, Font.BOLD));
         clock.setFont(UniversityPixelTheme.font(Math.min(23, headingFont + 2), Font.BOLD));
 
-        int badgeWidth = Math.min(71, Math.max(48, headingWidth / 4));
+        int badgeWidth = "ONLINE".equals(level.getText())
+                ? Math.min(110, Math.max(78, headingWidth / 3))
+                : Math.min(71, Math.max(48, headingWidth / 4));
         int badgeHeight = Math.max(18, barHeight - 13);
         level.setBounds(9, barY + (barHeight - badgeHeight) / 2, badgeWidth, badgeHeight);
         chapter.setBounds(18 + badgeWidth, barY + 5,
