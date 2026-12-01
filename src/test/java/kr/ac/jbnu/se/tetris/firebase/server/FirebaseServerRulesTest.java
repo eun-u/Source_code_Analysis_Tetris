@@ -4,6 +4,7 @@ import java.util.Arrays;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseAction;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseDecision;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseOutcome;
+import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.MatchKey;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.Settlement;
 
 /**
@@ -83,51 +84,57 @@ public final class FirebaseServerRulesTest {
 
     private static void verifyIdentityBinding() {
         String email = "neo@players.campus-quest.invalid";
+        String legacy = "old@real.example";
+        IdentityRules.Reservation mine = IdentityRules.Reservation.heldBy("u1");
+        IdentityRules.Reservation free = IdentityRules.Reservation.free();
+        IdentityRules.Reservation none = IdentityRules.Reservation.untracked();
 
-        IdentityRules.Binding fresh = IdentityRules.bind("u1", email, "neo",
-                false, null, null, null, true, false, null);
+        IdentityRules.Binding fresh = IdentityRules.bind("u1", email, "neo", null, free);
         check("neo".equals(fresh.displayName) && fresh.createIdentity && fresh.reserveName,
                 "first login creates the identity and reserves the name");
 
         IdentityRules.Binding returning = IdentityRules.bind("u1", email, "neo",
-                true, "u1", "NEO@players.campus-quest.invalid", "neo", true, true, "u1");
+                stored("u1", "NEO@players.campus-quest.invalid", "neo"), mine);
         check("neo".equals(returning.displayName) && !returning.createIdentity && !returning.reserveName,
                 "returning login writes nothing and ignores email case");
 
-        IdentityRules.Binding repair = IdentityRules.bind("u1", email, "neo",
-                true, "u1", email, "neo", true, false, null);
+        IdentityRules.Binding repair = IdentityRules.bind("u1", email, "neo", stored("u1", email, "neo"), free);
         check(!repair.createIdentity && repair.reserveName, "missing reservation is restored for its owner");
 
-        IdentityRules.Binding migrated = IdentityRules.bind("u2", "old@real.example", null,
-                true, "u2", "old@real.example", "OldName", false, false, null);
+        IdentityRules.Binding migrated = IdentityRules.bind("u2", legacy, null, stored("u2", legacy, "OldName"), none);
         check("OldName".equals(migrated.displayName) && !migrated.createIdentity && !migrated.reserveName,
                 "migrated account keeps its stored name and reserves nothing");
 
         rejects("GAME_ID_CHANGED", () -> IdentityRules.bind("u1", email, "neo",
-                true, "someone-else", email, "neo", true, true, "u1"), "identity owned by another uid");
+                stored("someone-else", email, "neo"), mine), "identity owned by another uid");
         rejects("GAME_ID_CHANGED", () -> IdentityRules.bind("u1", email, "neo",
-                true, "u1", "trinity@players.campus-quest.invalid", "neo", true, true, "u1"), "email changed");
+                stored("u1", "trinity@players.campus-quest.invalid", "neo"), mine), "email changed");
         rejects("GAME_ID_CHANGED", () -> IdentityRules.bind("u1", email, "neo",
-                true, "u1", null, "neo", true, true, "u1"), "stored email missing");
-        rejects("LEGACY_IDENTITY_REQUIRED", () -> IdentityRules.bind("u2", "old@real.example", null,
-                false, null, null, null, false, false, null), "unseeded legacy account");
+                stored("u1", null, "neo"), mine), "stored email missing");
+        rejects("LEGACY_IDENTITY_REQUIRED", () -> IdentityRules.bind("u2", legacy, null, null, none),
+                "unseeded legacy account");
         rejects("GAME_ID_RESERVED", () -> IdentityRules.bind("u1", email, "neo",
-                false, null, null, null, true, true, "u9"), "name reserved by another uid");
+                null, IdentityRules.Reservation.heldBy("u9")), "name reserved by another uid");
         rejects("GAME_ID_RESERVED", () -> IdentityRules.bind("u1", email, "neo",
-                true, "u1", email, "neo", true, true, null), "reservation without an owner");
+                stored("u1", email, "neo"), IdentityRules.Reservation.heldBy(null)), "reservation without an owner");
         rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u1", email, "neo",
-                true, "u1", email, "morpheus", true, true, "u1"), "stored name differs from the ID");
-        rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u2", "old@real.example", null,
-                true, "u2", "old@real.example", "", false, false, null), "empty stored name");
-        rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u2", "old@real.example", null,
-                true, "u2", "old@real.example", null, false, false, null), "missing stored name");
-        rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u2", "old@real.example", null,
-                true, "u2", "old@real.example", repeat('n', 33), false, false, null), "stored name too long");
+                stored("u1", email, "morpheus"), mine), "stored name differs from the ID");
+        rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u2", legacy, null,
+                stored("u2", legacy, ""), none), "empty stored name");
+        rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u2", legacy, null,
+                stored("u2", legacy, null), none), "missing stored name");
+        rejects("INVALID_GAME_IDENTITY", () -> IdentityRules.bind("u2", legacy, null,
+                stored("u2", legacy, repeat('n', 33)), none), "stored name too long");
         check(IdentityRules.isValidDisplayName(repeat('n', 32), null), "32 character legacy name allowed");
 
         // 거부 사유가 여러 개면 계정 소유 불일치가 예약 충돌보다 먼저 보고된다.
         rejects("GAME_ID_CHANGED", () -> IdentityRules.bind("u1", email, "neo",
-                true, "someone-else", email, "neo", true, true, "u9"), "ownership is checked before reservation");
+                stored("someone-else", email, "neo"), IdentityRules.Reservation.heldBy("u9")),
+                "ownership is checked before reservation");
+    }
+
+    private static IdentityRules.StoredIdentity stored(String uid, String email, String displayName) {
+        return new IdentityRules.StoredIdentity(uid, email, displayName);
     }
 
     // ── 실행 임대 ─────────────────────────────────────────────────────────
@@ -219,11 +226,13 @@ public final class FirebaseServerRulesTest {
     }
 
     private static void verifyIdempotencyChecks() {
-        check(RankedMatchRules.sameMatch("r", "v1", "a", "b", "r", "v1", "a", "b"), "identical request matches");
-        check(!RankedMatchRules.sameMatch("r", "v1", "a", "b", "x", "v1", "a", "b"), "different run conflicts");
-        check(!RankedMatchRules.sameMatch("r", "v1", "a", "b", "r", "v2", "a", "b"), "different rules conflict");
-        check(!RankedMatchRules.sameMatch("r", "v1", "a", "b", "r", "v1", "b", "a"), "swapped players conflict");
-        check(!RankedMatchRules.sameMatch("r", "v1", "a", "b", "r", "v1", "a", null), "missing stored player conflicts");
+        MatchKey requested = new MatchKey("r", "v1", "a", "b");
+        check(RankedMatchRules.sameMatch(requested, new MatchKey("r", "v1", "a", "b")), "identical request matches");
+        check(!RankedMatchRules.sameMatch(requested, new MatchKey("x", "v1", "a", "b")), "different run conflicts");
+        check(!RankedMatchRules.sameMatch(requested, new MatchKey("r", "v2", "a", "b")), "different rules conflict");
+        check(!RankedMatchRules.sameMatch(requested, new MatchKey("r", "v1", "b", "a")), "swapped players conflict");
+        check(!RankedMatchRules.sameMatch(requested, new MatchKey("r", "v1", "a", null)), "missing stored player conflicts");
+        check(!RankedMatchRules.sameMatch(requested, new MatchKey(null, null, null, null)), "empty stored match conflicts");
 
         check(RankedMatchRules.sameResult("a", "KO", "a", "KO"), "same result is idempotent");
         check(!RankedMatchRules.sameResult("a", "KO", "b", "KO"), "different winner conflicts");

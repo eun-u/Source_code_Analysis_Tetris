@@ -39,12 +39,12 @@ final class FirebaseIdentityRegistry {
             String uid, String email, String username) throws InterruptedException, ExecutionException {
         DocumentSnapshot existing = tx.get(identity).get();
         DocumentSnapshot reserved = name == null ? null : tx.get(name).get();
-        boolean found = existing.exists();
-        boolean nameFound = reserved != null && reserved.exists();
-        IdentityRules.Binding binding = IdentityRules.bind(uid, email, username,
-                found, found ? existing.getString(USER_ID) : null, found ? existing.getString(EMAIL) : null,
-                found ? existing.getString(DISPLAY_NAME) : null,
-                reserved != null, nameFound, nameFound ? reserved.getString(USER_ID) : null);
+        IdentityRules.StoredIdentity stored = existing.exists() ? new IdentityRules.StoredIdentity(
+                existing.getString(USER_ID), existing.getString(EMAIL), existing.getString(DISPLAY_NAME)) : null;
+        IdentityRules.Reservation reservation = reserved == null ? IdentityRules.Reservation.untracked()
+                : reserved.exists() ? IdentityRules.Reservation.heldBy(reserved.getString(USER_ID))
+                : IdentityRules.Reservation.free();
+        IdentityRules.Binding binding = IdentityRules.bind(uid, email, username, stored, reservation);
         if (binding.createIdentity) {
             Map<String, Object> fields = new HashMap<>();
             fields.put(USER_ID, uid);

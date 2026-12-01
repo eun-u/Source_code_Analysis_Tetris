@@ -31,6 +31,7 @@ import kr.ac.jbnu.se.tetris.auth.UsernameIdentity;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseAction;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseDecision;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseOutcome;
+import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.MatchKey;
 import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.Settlement;
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;
@@ -160,10 +161,10 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
             if (!STATE_ACTIVE.equals(string(run, STATE))) throw invalid(RUN_STOPPED);
             DocumentSnapshot existing = await(tx.get(matchRef));
             if (existing.exists()) {
-                if (!RankedMatchRules.sameMatch(serverRunId, rulesVersion, firstUserId, secondUserId,
-                        string(existing, SERVER_RUN_ID), string(existing, RULES_VERSION),
-                        string(existing, FIRST_USER_ID), string(existing, SECOND_USER_ID)))
-                    throw invalid("MATCH_ID_CONFLICT");
+                MatchKey requested = new MatchKey(serverRunId, rulesVersion, firstUserId, secondUserId);
+                MatchKey stored = new MatchKey(string(existing, SERVER_RUN_ID), string(existing, RULES_VERSION),
+                        string(existing, FIRST_USER_ID), string(existing, SECOND_USER_ID));
+                if (!RankedMatchRules.sameMatch(requested, stored)) throw invalid("MATCH_ID_CONFLICT");
                 return toMatchRecord(existing);
             }
             DocumentSnapshot first = await(tx.get(firstRef));

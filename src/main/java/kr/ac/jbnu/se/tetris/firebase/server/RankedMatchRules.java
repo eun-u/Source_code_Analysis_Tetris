@@ -52,11 +52,25 @@ final class RankedMatchRules {
         return runId.equals(owner) && leaseUntilMillis > nowMillis && (!requireOpen || enabled);
     }
 
+    /** 경기 하나를 가리키는 네 값. 요청 쪽 값은 null이 아니고, 저장된 쪽은 빠진 필드가 null일 수 있다. */
+    static final class MatchKey {
+        final String serverRunId;
+        final String rulesVersion;
+        final String firstUserId;
+        final String secondUserId;
+
+        MatchKey(String serverRunId, String rulesVersion, String firstUserId, String secondUserId) {
+            this.serverRunId = serverRunId;
+            this.rulesVersion = rulesVersion;
+            this.firstUserId = firstUserId;
+            this.secondUserId = secondUserId;
+        }
+    }
+
     /** 같은 경기 번호로 다시 들어온 요청이 기존 경기와 같은 내용인지 본다. */
-    static boolean sameMatch(String serverRunId, String rulesVersion, String firstUserId, String secondUserId,
-            String storedRunId, String storedRulesVersion, String storedFirstUserId, String storedSecondUserId) {
-        return serverRunId.equals(storedRunId) && rulesVersion.equals(storedRulesVersion)
-                && firstUserId.equals(storedFirstUserId) && secondUserId.equals(storedSecondUserId);
+    static boolean sameMatch(MatchKey requested, MatchKey stored) {
+        return requested.serverRunId.equals(stored.serverRunId) && requested.rulesVersion.equals(stored.rulesVersion)
+                && requested.firstUserId.equals(stored.firstUserId) && requested.secondUserId.equals(stored.secondUserId);
     }
 
     /** 이미 확정된 경기에 같은 결과가 다시 들어온 경우만 멱등 성공으로 본다. */
