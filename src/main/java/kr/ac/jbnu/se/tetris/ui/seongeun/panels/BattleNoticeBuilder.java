@@ -24,9 +24,11 @@ final class BattleNoticeBuilder {
     static final class ClearNotice implements BattleNotice {
         final BattleLog.Side side;
         final String subject;
-        final int lines, combo;
+        final int lines;
+        final int combo;
         final boolean perfect;
-        Integer damage, garbage;
+        Integer damage;
+        Integer garbage;
 
         ClearNotice(BattleLog.Side side, String subject, GameEvent clear) {
             this.side = side;
@@ -57,10 +59,14 @@ final class BattleNoticeBuilder {
     /** Damage and items without a LINE_CLEAR source are still legitimate battle facts. */
     static final class ActionNotice implements BattleNotice {
         final BattleLog.Side side;
-        final String subject, actor, target;
+        final String subject;
+        final String actor;
+        final String target;
         String action;
-        Integer damage, garbage;
-        String removedItem, removedFrom;
+        Integer damage;
+        Integer garbage;
+        String removedItem;
+        String removedFrom;
 
         ActionNotice(BattleLog.Side side, String subject, String actor, String target, String action) {
             this.side = side;

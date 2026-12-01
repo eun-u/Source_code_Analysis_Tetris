@@ -25,6 +25,15 @@ public final class SeongeunApplicationTest {
                 assert "SETTINGS".equals(app.getCurrentScreen());
                 button(app.getScreens(), "튜토리얼 시작").doClick();
                 assert LOCAL_GAME.equals(app.getCurrentScreen()) && app.isLocalGravityRunning();
+                app.withLocalGamePaused(() -> {
+                    assert app.getLocalState().getStatus() == kr.ac.jbnu.se.tetris.core.GameState.Status.PAUSED;
+                    assert !app.isLocalGravityRunning();
+                    long pausedVersion = app.getLocalState().getVersion();
+                    app.submit(GameAction.Type.HARD_DROP);
+                    assert app.getLocalState().getVersion() == pausedVersion;
+                });
+                assert app.isLocalGravityRunning();
+                assert app.getLocalState().getStatus() == kr.ac.jbnu.se.tetris.core.GameState.Status.RUNNING;
                 button(app.getScreens(), "돌아가기 [ESC]").doClick();
                 assert "SETTINGS".equals(app.getCurrentScreen()) && !app.isLocalGravityRunning();
                 button(app.getScreens(), "돌아가기").doClick();
@@ -135,7 +144,7 @@ public final class SeongeunApplicationTest {
         if (root instanceof AbstractButton && name.equals(root.getName())) return (AbstractButton) root;
         if (root instanceof Container) for (Component child : ((Container) root).getComponents()) {
             try { return buttonNamed(child, name); }
-            catch (AssertionError missing) { }
+            catch (AssertionError missing) { /* 다음 버튼을 검색한다. */ }
         }
         throw new AssertionError("Button not found: " + name);
     }
@@ -159,7 +168,6 @@ public final class SeongeunApplicationTest {
         action.actionPerformed(new java.awt.event.ActionEvent(app.getScreens(), 0, binding.toString()));
     }
 
-    private static final String LOGIN = "LOGIN";
     private static final String LOBBY = "LOBBY";
     private static final String LOCAL_MODE = "LOCAL_MODE";
     private static final String LOCAL_GAME = "LOCAL_GAME";

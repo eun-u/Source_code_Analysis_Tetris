@@ -27,9 +27,7 @@ public final class CartoonBattleTopHud extends JPanel {
     private final PixelButton quit;
     private int headingWidth;
     private int timerX;
-    private int quitX;
     private int timerWidth;
-    private int quitWidth;
     private int barY;
     private int barHeight;
 
@@ -56,7 +54,8 @@ public final class CartoonBattleTopHud extends JPanel {
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {
-                    int w = getWidth(), h = getHeight();
+                    int w = getWidth();
+                    int h = getHeight();
                     if (w >= 9 && h >= 9) {
                         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                         Color tone = getBackground();
@@ -202,14 +201,15 @@ public final class CartoonBattleTopHud extends JPanel {
     }
 
     @Override public void doLayout() {
-        int w = getWidth(), h = getHeight();
+        int w = getWidth();
+        int h = getHeight();
         if (w <= 0 || h <= 0) return;
         barY = 1;
         barHeight = Math.max(24, h - 4);
         int gap = w < 690 ? 6 : 10;
-        quitWidth = w < 640 ? 125 : Math.min(200, Math.max(146, Math.round(w * .16f)));
+        int quitWidth = w < 640 ? 125 : Math.min(200, Math.max(146, Math.round(w * .16f)));
         timerWidth = w < 640 ? 91 : Math.min(150, Math.max(107, Math.round(w * .12f)));
-        quitX = Math.max(0, w - quitWidth);
+        int quitX = Math.max(0, w - quitWidth);
         timerX = Math.max(0, quitX - gap - timerWidth);
         int maxHeading = Math.max(125, timerX - gap);
         headingWidth = Math.min(430, maxHeading);
@@ -240,7 +240,8 @@ public final class CartoonBattleTopHud extends JPanel {
             drawPill(g, 0, barY, headingWidth, barHeight, CREAM);
             drawPill(g, timerX, barY, timerWidth, barHeight, GOLD);
             // Small clock icon; the displayed time still comes from the original clock JLabel.
-            int cx = timerX + 17, cy = barY + barHeight / 2;
+            int cx = timerX + 17;
+            int cy = barY + barHeight / 2;
             g.setColor(INK);
             g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.drawOval(cx - 8, cy - 8, 16, 16);

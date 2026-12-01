@@ -4,7 +4,6 @@ import java.awt.Component;
 import java.awt.Container;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -115,10 +114,9 @@ public final class StoryDialogueFlowTest {
 
     private static void showStoryDialogues(SeongeunApplication app, List<BattleEvent> events) {
         try {
-            Method method = SeongeunApplication.class.getDeclaredMethod("showStoryDialogues",
-                    SessionSnapshot.class, List.class);
-            method.setAccessible(true);
-            method.invoke(app, app.getMatchSnapshot(), events);
+            Field field = SeongeunApplication.class.getDeclaredField("story");
+            field.setAccessible(true);
+            ((StoryFlow) field.get(app)).showStoryDialogues(app.getMatchSnapshot(), events);
         } catch (ReflectiveOperationException error) { throw new AssertionError("대사 연결 호출 실패", error); }
     }
 
@@ -211,7 +209,7 @@ public final class StoryDialogueFlowTest {
     private static void await(BooleanSupplier condition, String label) throws Exception {
         long until = System.nanoTime() + 15_000_000_000L;
         while (System.nanoTime() < until) {
-            if (onEdt(() -> condition.getAsBoolean())) return;
+            if (onEdt(condition::getAsBoolean)) return;
             Thread.sleep(25);
         }
         throw new AssertionError("Timed out: " + label);

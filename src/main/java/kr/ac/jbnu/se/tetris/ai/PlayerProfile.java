@@ -24,8 +24,13 @@ public final class PlayerProfile {
     private double totalHoles;
     private boolean pendingHold;
     private boolean hasRecentPlacement;
-    private double recentTetris, recentCombo, recentHold, recentHardDrop;
-    private double recentAttack, recentHeight, recentHoles;
+    private double recentTetris;
+    private double recentCombo;
+    private double recentHold;
+    private double recentHardDrop;
+    private double recentAttack;
+    private double recentHeight;
+    private double recentHoles;
 
     public synchronized void observe(GameState before, List<GameEvent> events) {
         observe(before, null, events);
@@ -103,39 +108,45 @@ public final class PlayerProfile {
 
     static int aggregateHeight(BoardState board) {
         int sum = 0;
-        for (int x = 0; x < board.getWidth(); x++) sum += height(board, x);
+        for (int x = 0; x < board.getWidth(); x++) sum += BoardEvaluator.columnHeight(board, x);
         return sum;
     }
 
     static int maximumHeight(BoardState board) {
         int maximum = 0;
-        for (int x = 0; x < board.getWidth(); x++) maximum = Math.max(maximum, height(board, x));
+        for (int x = 0; x < board.getWidth(); x++) maximum = Math.max(maximum, BoardEvaluator.columnHeight(board, x));
         return maximum;
     }
 
     static int holes(BoardState board) {
         int holes = 0;
         for (int x = 0; x < board.getWidth(); x++) {
-            int top = height(board, x);
+            int top = BoardEvaluator.columnHeight(board, x);
             for (int y = 0; y < top; y++) if (board.getCell(x, y) == PieceType.EMPTY) holes++;
         }
         return holes;
     }
 
-    private static int height(BoardState board, int x) {
-        for (int y = board.getHeight() - 1; y >= 0; y--) {
-            if (board.getCell(x, y) != PieceType.EMPTY) return y + 1;
-        }
-        return 0;
-    }
-
     /** AI 작업 스레드용 불변 통계 사본 */
     public static final class Snapshot {
-        private final long placements, lineClears, tetrisClears, combos, holds;
-        private final long hardDrops, attacks, dangerTicks, tSpins;
-        private final double totalHeight, totalHoles;
-        private final double recentTetris, recentCombo, recentHold, recentHardDrop;
-        private final double recentAttack, recentHeight, recentHoles;
+        private final long placements;
+        private final long lineClears;
+        private final long tetrisClears;
+        private final long combos;
+        private final long holds;
+        private final long hardDrops;
+        private final long attacks;
+        private final long dangerTicks;
+        private final long tSpins;
+        private final double totalHeight;
+        private final double totalHoles;
+        private final double recentTetris;
+        private final double recentCombo;
+        private final double recentHold;
+        private final double recentHardDrop;
+        private final double recentAttack;
+        private final double recentHeight;
+        private final double recentHoles;
 
         private Snapshot(long placements, long lineClears, long tetrisClears, long combos,
                          long holds, long hardDrops, long attacks, long dangerTicks, long tSpins,
@@ -171,13 +182,14 @@ public final class PlayerProfile {
         public long getAttacks() { return attacks; }
         public long getDangerTicks() { return dangerTicks; }
         public long getTSpins() { return tSpins; }
-        public double getAverageHeight() { return placements == 0 ? 0 : totalHeight / placements; }
-        public double getAverageHoles() { return placements == 0 ? 0 : totalHoles / placements; }
-        public double getTetrisRate() { return placements == 0 ? 0 : (double) tetrisClears / placements; }
-        public double getComboRate() { return placements == 0 ? 0 : (double) combos / placements; }
-        public double getHoldRate() { return placements == 0 ? 0 : (double) holds / placements; }
-        public double getHardDropRate() { return placements == 0 ? 0 : (double) hardDrops / placements; }
-        public double getAttackRate() { return placements == 0 ? 0 : (double) attacks / placements; }
+        private double perPlacement(double value) { return placements == 0 ? 0 : value / placements; }
+        public double getAverageHeight() { return perPlacement(totalHeight); }
+        public double getAverageHoles() { return perPlacement(totalHoles); }
+        public double getTetrisRate() { return perPlacement((double) tetrisClears); }
+        public double getComboRate() { return perPlacement((double) combos); }
+        public double getHoldRate() { return perPlacement((double) holds); }
+        public double getHardDropRate() { return perPlacement((double) hardDrops); }
+        public double getAttackRate() { return perPlacement((double) attacks); }
         public double getRecentTetrisRate() { return recentTetris; }
         public double getRecentComboRate() { return recentCombo; }
         public double getRecentHoldRate() { return recentHold; }

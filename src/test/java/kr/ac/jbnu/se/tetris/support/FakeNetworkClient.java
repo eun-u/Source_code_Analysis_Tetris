@@ -75,13 +75,11 @@ public final class FakeNetworkClient implements NetworkClient {
             if (lastRoomState != null) observer.enqueue(NetworkUpdate.roomState(lastRoomState));
         }
         observer.drain();
-        return new NetworkSubscription() {
-            @Override public void close() {
-                synchronized (FakeNetworkClient.this) {
-                    observers.remove(observer);
-                }
-                observer.close();
+        return () -> {
+            synchronized (this) {
+                observers.remove(observer);
             }
+            observer.close();
         };
     }
 

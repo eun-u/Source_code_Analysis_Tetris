@@ -19,6 +19,7 @@ public final class PolicyDrivenStrategy implements AIStrategy {
                 state.getVersion(), null, null));
     }
 
+    @Override
     public AIPlan plan(AIContext context) {
         if (context == null) throw new IllegalArgumentException("AI context is required");
         PolicyDecision decision;

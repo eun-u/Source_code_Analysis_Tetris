@@ -99,8 +99,8 @@ public final class OnlineAccountUiFlowTest {
                         login(app, "Slow_02", "password123");
                     });
                     check(lateEntered.await(3, TimeUnit.SECONDS), "second login started");
-                    int completedBeforeClose = onEdtInt(() -> app.getCompletedAuthRequests());
-                    onEdt(() -> app.close());
+                    int completedBeforeClose = onEdtInt(app::getCompletedAuthRequests);
+                    onEdt(app::close);
                     releaseLate.countDown();
                     await(() -> app.getCompletedAuthRequests() > completedBeforeClose,
                             "late login completion callback");

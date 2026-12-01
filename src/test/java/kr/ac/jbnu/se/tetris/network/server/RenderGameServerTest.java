@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 import kr.ac.jbnu.se.tetris.auth.AuthIdentity;
 import kr.ac.jbnu.se.tetris.auth.AuthException;
 import kr.ac.jbnu.se.tetris.auth.TokenVerifier;
@@ -45,6 +46,7 @@ public final class RenderGameServerTest {
     };
 
     public static void main(String[] args) throws Exception {
+        serverHelpersKeepEstablishedLogCategory();
         TestStore store = new TestStore();
         TokenVerifier verifier = token -> {
             for (String user : USERS) if (user.equals(token)) {
@@ -64,6 +66,9 @@ public final class RenderGameServerTest {
             if (!requestText(base + "/", null).contains("Match admission: closed"))
                 throw new AssertionError("Public server page must explain closed admission");
             assertEquals(401, request(base + "/admin/status", "GET", null));
+            assertEquals(401, request(base + "/admin/unknown", "GET", null));
+            assertEquals(404, request(base + "/admin/unknown", "GET", "Bearer " + ADMIN));
+            assertEquals(404, request(base + "/admin/open", "GET", "Bearer " + ADMIN));
             assertEquals(503, request(base + "/ws", "GET", "Bearer " + USERS[0]));
             assertEquals(200, request(base + "/admin/open", "POST", "Bearer " + ADMIN));
             assertEquals(200, request(base + "/ready", "GET", null));
@@ -166,6 +171,19 @@ public final class RenderGameServerTest {
         slowAuthRefreshMustNotBlockRanking();
         leaseRestartAndFencing(verifier);
         System.out.println("RenderGameServerTest: PASS");
+    }
+
+    private static void serverHelpersKeepEstablishedLogCategory() throws Exception {
+        String category = RenderGameServer.class.getName();
+        for (Class<?> helper : new Class<?>[] {
+                ServerLauncher.class, ServerHttpEndpoints.class, RankedMatchPersistence.class }) {
+            java.lang.reflect.Field field = helper.getDeclaredField("LOG");
+            field.setAccessible(true);
+            Logger logger = (Logger) field.get(null);
+            if (!category.equals(logger.getName())) {
+                throw new AssertionError(helper.getSimpleName() + " changed log category: " + logger.getName());
+            }
+        }
     }
 
     private static void leaseRestartAndFencing(TokenVerifier verifier) throws Exception {
@@ -708,13 +726,16 @@ public final class RenderGameServerTest {
                     .getDeclaredField("participants");
             partsField.setAccessible(true);
             Object participant = ((Map<?, ?>) partsField.get(battle)).get(USERS[0]);
-            java.lang.reflect.Field itemsField = participant.getClass().getDeclaredField("items");
-            java.lang.reflect.Field chargesField = participant.getClass().getDeclaredField("itemCharges");
+            java.lang.reflect.Field inventoryField = participant.getClass().getDeclaredField("inventory");
+            inventoryField.setAccessible(true);
+            Object inventory = inventoryField.get(participant);
+            java.lang.reflect.Field itemsField = inventory.getClass().getDeclaredField("items");
+            java.lang.reflect.Field chargesField = inventory.getClass().getDeclaredField("charges");
             itemsField.setAccessible(true);
             chargesField.setAccessible(true);
             synchronized (battle) {
-                ((java.util.List<String>) itemsField.get(participant)).add("time_warp");
-                ((java.util.List<Integer>) chargesField.get(participant)).add(1);
+                ((java.util.List<String>) itemsField.get(inventory)).add("time_warp");
+                ((java.util.List<Integer>) chargesField.get(inventory)).add(1);
             }
 
             long requestId = a.client.send(new kr.ac.jbnu.se.tetris.core.PlayerIntent(
@@ -874,13 +895,16 @@ public final class RenderGameServerTest {
                 .getDeclaredField("participants");
         partsField.setAccessible(true);
         Object participant = ((Map<?, ?>) partsField.get(battle)).get(userId);
-        java.lang.reflect.Field itemsField = participant.getClass().getDeclaredField("items");
-        java.lang.reflect.Field chargesField = participant.getClass().getDeclaredField("itemCharges");
+        java.lang.reflect.Field inventoryField = participant.getClass().getDeclaredField("inventory");
+        inventoryField.setAccessible(true);
+        Object inventory = inventoryField.get(participant);
+        java.lang.reflect.Field itemsField = inventory.getClass().getDeclaredField("items");
+        java.lang.reflect.Field chargesField = inventory.getClass().getDeclaredField("charges");
         itemsField.setAccessible(true);
         chargesField.setAccessible(true);
         synchronized (battle) {
-            ((java.util.List<String>) itemsField.get(participant)).add(itemId);
-            ((java.util.List<Integer>) chargesField.get(participant)).add(1);
+            ((java.util.List<String>) itemsField.get(inventory)).add(itemId);
+            ((java.util.List<Integer>) chargesField.get(inventory)).add(1);
         }
     }
 
@@ -1121,7 +1145,7 @@ public final class RenderGameServerTest {
         private final ArrayBlockingQueue<NetworkUpdate> updates = new ArrayBlockingQueue<NetworkUpdate>(512);
         private Probe(String user) {
             this.user = user;
-            client.subscribe(update -> updates.offer(update));
+            client.subscribe(updates::offer);
         }
         private NetworkUpdate await(NetworkUpdate.Type type) throws Exception { return await(type, null); }
         private NetworkUpdate.Type awaitConnectionOutcome() throws Exception {
@@ -1213,17 +1237,17 @@ public final class RenderGameServerTest {
             if (first.equals(second)) throw new IOException("self match");
             MatchRecord existing = records.get(matchId);
             if (existing != null) return existing;
-            for (MatchRecord record : records.values()) {
-                if (record.getStatus() == MatchRecord.Status.RUNNING
-                        && (first.equals(record.getFirstUserId()) || second.equals(record.getFirstUserId())
-                        || first.equals(record.getSecondUserId()) || second.equals(record.getSecondUserId()))) {
+            for (MatchRecord matchRecord : records.values()) {
+                if (matchRecord.getStatus() == MatchRecord.Status.RUNNING
+                        && (first.equals(matchRecord.getFirstUserId()) || second.equals(matchRecord.getFirstUserId())
+                        || first.equals(matchRecord.getSecondUserId()) || second.equals(matchRecord.getSecondUserId()))) {
                     throw new IOException("active match");
                 }
             }
-            MatchRecord record = new MatchRecord(matchId, runId, first, second,
+            MatchRecord matchRecord = new MatchRecord(matchId, runId, first, second,
                     MatchRecord.Status.RUNNING, null, null, null, null, null, null);
-            records.put(matchId, record);
-            return record;
+            records.put(matchId, matchRecord);
+            return matchRecord;
         }
         @Override public synchronized MatchRecord finishMatch(String matchId, String runId,
                 String winner, String reason) throws IOException {

@@ -197,10 +197,10 @@ public final class BattleDialogue extends JComponent {
             if (row.length() > 0 && metrics.stringWidth(row.toString() + c) > maxWidth) {
                 row = breakRow(rows, row, c);
                 if (rows.size() == maxLines) break;
-                continue;
+            } else {
+                if (!(row.length() == 0 && c == ' ')) row.append(c);
+                index++;
             }
-            if (!(row.length() == 0 && c == ' ')) row.append(c);
-            index++;
         }
         if (rows.size() < maxLines && row.length() > 0) rows.add(row.toString());
         boolean cut = index < text.length() || rows.size() > maxLines;

@@ -24,6 +24,7 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
 
 /** PvE 하단 아이템 버튼: 아이콘 읽기, 버튼 생성, 프레임·횟수·단축키 배지 그리기. */
 final class PveItemButtons {
+    private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(PveItemButtons.class.getName());
     // UI 리소스는 최초 한 번만 로드하고 전투 갱신 시 재사용한다.
     private static final Map<String, ImageIcon> ITEM_ICONS = loadItemIcons();
 
@@ -51,14 +52,14 @@ final class PveItemButtons {
         String path = "/ui/campus-rpg/icons/" + filename;
         try (InputStream stream = PveItemButtons.class.getResourceAsStream(path)) {
             if (stream == null) {
-                System.err.println("아이템 아이콘 파일을 찾지 못했습니다: " + path);
+                LOGGER.log(java.util.logging.Level.WARNING, () -> "아이템 아이콘 파일을 찾지 못했습니다: " + path);
                 return null;
             }
             BufferedImage image = ImageIO.read(stream);
             if (image == null) return null;
             return new ImageIcon(image.getScaledInstance(48, 48, Image.SCALE_SMOOTH));
         } catch (IOException e) {
-            System.err.println("아이템 아이콘 로딩 실패: " + path + " / " + e.getMessage());
+            LOGGER.log(java.util.logging.Level.WARNING, () -> "아이템 아이콘 로딩 실패: " + path + " / " + e.getMessage());
             return null;
         }
     }
@@ -84,7 +85,8 @@ final class PveItemButtons {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            int w = button.getWidth(), h = button.getHeight();
+            int w = button.getWidth();
+            int h = button.getHeight();
             if (w < 15 || h < 15) return;
             drawPveButtonFrame(g, w, h, button.isEnabled(),
                     button.getModel().isPressed(), button.getModel().isRollover());
@@ -117,8 +119,10 @@ final class PveItemButtons {
         g.fillRoundRect(0, 0, w, h - 2, 18, 18);
         g.setColor(new Color(0xE0B17D));
         g.fillRoundRect(3, 3, w - 6, h - 8, 16, 16);
-        g.setColor(pressed ? new Color(0x253529)
-                : hover ? new Color(0x425B4C) : new Color(0x34443C));
+        Color face = new Color(0x34443C);
+        if (pressed) face = new Color(0x253529);
+        else if (hover) face = new Color(0x425B4C);
+        g.setColor(face);
         g.fillRoundRect(6, 6, w - 12, h - 14, 13, 13);
         g.setColor(new Color(0x233128));
         g.setStroke(new BasicStroke(2f));
@@ -130,7 +134,10 @@ final class PveItemButtons {
     }
 
     private static void drawChargeBadge(Graphics2D g, int count, int w) {
-        int bw = 27, bh = 26, bx = w - bw - 2, by = 2;
+        int bw = 27;
+        int bh = 26;
+        int bx = w - bw - 2;
+        int by = 2;
         g.setColor(new Color(0x1B100B));
         g.fillRoundRect(bx - 2, 0, bw + 4, bh + 4, 12, 12);
         g.setColor(new Color(0xC69362));
@@ -141,7 +148,10 @@ final class PveItemButtons {
     }
 
     private static void drawHotkeyBadge(Graphics2D g, int key, int w, int h) {
-        int bw = 26, bh = 24, bx = (w - bw) / 2, by = h - bh - 1;
+        int bw = 26;
+        int bh = 24;
+        int bx = (w - bw) / 2;
+        int by = h - bh - 1;
         g.setColor(new Color(0x102923));
         g.fillRoundRect(bx - 2, by - 2, bw + 4, bh + 4, 10, 10);
         g.setColor(new Color(0x78DCC0));

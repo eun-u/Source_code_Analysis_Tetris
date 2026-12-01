@@ -165,8 +165,8 @@ public final class StoryFlowTest {
     }
     private static void await(BooleanSupplier condition, String label) throws Exception {
         long deadline = System.nanoTime() + 5_000_000_000L;
-        while (!onEdt(() -> condition.getAsBoolean()) && System.nanoTime() < deadline) Thread.sleep(10);
-        check(onEdt(() -> condition.getAsBoolean()), label);
+        while (!onEdt(condition::getAsBoolean) && System.nanoTime() < deadline) Thread.sleep(10);
+        check(onEdt(condition::getAsBoolean), label);
     }
     private static int firstClearReward(MonsterSpec monster) {
         switch (monster.getTier()) {

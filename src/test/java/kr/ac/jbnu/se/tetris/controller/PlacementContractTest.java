@@ -8,7 +8,6 @@ import kr.ac.jbnu.se.tetris.core.GameEngine;
 import kr.ac.jbnu.se.tetris.core.GameEvent;
 import kr.ac.jbnu.se.tetris.core.GameState;
 import kr.ac.jbnu.se.tetris.core.Piece;
-import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 import kr.ac.jbnu.se.tetris.core.PieceType;
 import kr.ac.jbnu.se.tetris.core.PlacementResult;
 import kr.ac.jbnu.se.tetris.core.PlacementSimulator;
@@ -16,9 +15,7 @@ import kr.ac.jbnu.se.tetris.core.PlacementSimulator;
 /** 외부 패키지 소비자 관점에서 0단계 AI 배치 조회 계약을 검증 */
 public final class PlacementContractTest {
     public static void main(String[] args) {
-        GameEngine engine = new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        GameEngine engine = new GameEngine(() -> PieceType.O);
         ActionResult start = engine.dispatch(new GameAction(GameAction.Type.START, "local", 0));
         GameState before = start.getState();
         BoardState frozen = before.getBoard();

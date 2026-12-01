@@ -2,9 +2,7 @@ package kr.ac.jbnu.se.tetris.ui.seongeun.components;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
-import java.io.File;
 
 /** Headless visual checks of speaker routing, side placement and reset. */
 public final class StoryBattleSpeechBubbleTest {

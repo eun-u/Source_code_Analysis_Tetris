@@ -39,14 +39,20 @@ public final class LocalMatchSession implements MatchSession {
     @Override public SessionSnapshot getSnapshot() {
         ScreenRouter.requireEdt();
         BattleState state = engine.getBattleState();
-        SessionPhase phase = closed ? SessionPhase.CLOSED : failure != null ? SessionPhase.FAILED
-                : state.getStatus() == BattleState.Status.FINISHED ? SessionPhase.FINISHED
-                : state.getStatus() == BattleState.Status.PAUSED ? SessionPhase.PAUSED : SessionPhase.RUNNING;
+        SessionPhase phase = phaseOf(state);
         boolean live = phase == SessionPhase.RUNNING || phase == SessionPhase.PAUSED;
         return new SessionSnapshot(engine.getMatchId(), SessionMode.STORY_PVE, phase,
                 engine.getLocalParticipantId(), engine.getMatchId(), closed || failure != null ? null : state,
                 new SessionCapabilities(phase == SessionPhase.RUNNING, live,
                         phase == SessionPhase.RUNNING, live));
+    }
+
+    private SessionPhase phaseOf(BattleState state) {
+        if (closed) return SessionPhase.CLOSED;
+        if (failure != null) return SessionPhase.FAILED;
+        if (state.getStatus() == BattleState.Status.FINISHED) return SessionPhase.FINISHED;
+        if (state.getStatus() == BattleState.Status.PAUSED) return SessionPhase.PAUSED;
+        return SessionPhase.RUNNING;
     }
 
     @Override public long submit(PlayerIntent intent) {

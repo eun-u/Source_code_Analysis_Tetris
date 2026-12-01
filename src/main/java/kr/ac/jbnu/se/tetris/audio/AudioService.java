@@ -19,6 +19,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
@@ -29,6 +31,7 @@ import javax.sound.sampled.UnsupportedAudioFileException;
 
 /** 캠퍼스 배경음과 퍼즐 조작·전투 효과음을 UI 스레드와 분리해 재생한다. */
 public final class AudioService implements AutoCloseable {
+    private static final Logger LOG = Logger.getLogger(AudioService.class.getName());
     public enum Event {
         BUTTON(Sound.BUTTON), MOVE(Sound.MOVE), ROTATE(Sound.ROTATE),
         DROP(Sound.DROP), LINE_CLEAR(Sound.LINE_CLEAR), ATTACK(Sound.ATTACK),
@@ -169,7 +172,8 @@ public final class AudioService implements AutoCloseable {
 
     private void enqueueAudio(Runnable action) {
         if (!closed) {
-            try { worker.execute(action); } catch (RejectedExecutionException ignored) { }
+            try { worker.execute(action); }
+            catch (RejectedExecutionException ignored) { /* 효과음만 생략하고 UI 호출자는 막지 않는다. */ }
         }
     }
 
@@ -182,13 +186,8 @@ public final class AudioService implements AutoCloseable {
     }
 
     private void enqueueSettings() {
-        if (closed) return;
         // 재생 요청이 몰려도 설정 저장은 버리지 않는다.
-        while (!closed) {
-            if (worker.getQueue().remainingCapacity() == 0) worker.getQueue().poll();
-            try { worker.execute(this::saveSettings); return; }
-            catch (RejectedExecutionException ignored) { if (worker.isShutdown()) return; }
-        }
+        enqueueControl(this::saveSettings);
     }
 
     private void loadClips() {
@@ -210,15 +209,10 @@ public final class AudioService implements AutoCloseable {
                 PcmData pcm = loadPcm(sound.file);
                 List<Clip> pool = new ArrayList<>();
                 for (int i = 0; i < sound.voices; i++) {
-                    try {
-                        Clip clip = AudioSystem.getClip();
-                        clip.open(pcm.format, pcm.bytes, 0, pcm.bytes.length);
-                        setClipVolume(clip, volume);
-                        pool.add(clip);
-                        opened = true;
-                    } catch (LineUnavailableException | IllegalArgumentException error) {
-                        break;
-                    }
+                    Clip clip = openEffectVoice(pcm);
+                    if (clip == null) break;
+                    pool.add(clip);
+                    opened = true;
                 }
                 clips.put(sound, pool);
                 voiceIndex.put(sound, 0);
@@ -229,23 +223,40 @@ public final class AudioService implements AutoCloseable {
         available = opened;
     }
 
+    private Clip openEffectVoice(PcmData pcm) {
+        Clip clip = null;
+        try {
+            clip = AudioSystem.getClip();
+            clip.open(pcm.format, pcm.bytes, 0, pcm.bytes.length);
+            setClipVolume(clip, volume);
+            return clip;
+        } catch (LineUnavailableException | IllegalArgumentException error) {
+            if (clip != null) clip.close();
+            return null;
+        }
+    }
+
     private static PcmData loadPcm(String file) throws IOException, UnsupportedAudioFileException {
         String path = "/audio/" + file;
         InputStream resource = AudioService.class.getResourceAsStream(path);
         if (resource == null) throw new IOException("Missing audio resource: " + path);
         try (InputStream source = new BufferedInputStream(resource);
              AudioInputStream encoded = AudioSystem.getAudioInputStream(source)) {
-            AudioFormat original = encoded.getFormat();
-            AudioFormat pcmFormat = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED,
-                    original.getSampleRate(), 16, original.getChannels(), original.getChannels() * 2,
-                    original.getSampleRate(), false);
-            try (AudioInputStream pcm = AudioSystem.getAudioInputStream(pcmFormat, encoded);
-                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = pcm.read(buffer)) != -1) bytes.write(buffer, 0, count);
-                return new PcmData(pcmFormat, bytes.toByteArray());
-            }
+            return decodePcm(encoded);
+        }
+    }
+
+    private static PcmData decodePcm(AudioInputStream encoded) throws IOException {
+        AudioFormat original = encoded.getFormat();
+        AudioFormat pcmFormat = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED,
+                original.getSampleRate(), 16, original.getChannels(), original.getChannels() * 2,
+                original.getSampleRate(), false);
+        try (AudioInputStream pcm = AudioSystem.getAudioInputStream(pcmFormat, encoded);
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = pcm.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            return new PcmData(pcmFormat, bytes.toByteArray());
         }
     }
 
@@ -282,7 +293,9 @@ public final class AudioService implements AutoCloseable {
                 control.setValue(control.getMinimum() + level *
                         (control.getMaximum() - control.getMinimum()));
             }
-        } catch (IllegalArgumentException ignored) { }
+        } catch (IllegalArgumentException ignored) {
+            // 일부 오디오 장치의 이득 범위가 보고된 범위와 달라도 재생을 유지한다.
+        }
     }
 
     private void updateAllVolumes() {
@@ -319,7 +332,9 @@ public final class AudioService implements AutoCloseable {
             bgmMuted = Boolean.parseBoolean(values.getProperty("bgmMuted", "false"));
             float storedBgm = Float.parseFloat(values.getProperty("bgmVolume", "0.32"));
             if (Float.isFinite(storedBgm)) bgmVolume = Math.max(0f, Math.min(1f, storedBgm));
-        } catch (IOException | NumberFormatException ignored) { }
+        } catch (IOException | NumberFormatException ignored) {
+            // 읽을 수 없는 설정은 기본값을 유지한다.
+        }
     }
 
     private synchronized void saveSettings() {
@@ -337,17 +352,23 @@ public final class AudioService implements AutoCloseable {
             try (OutputStream stream = Files.newOutputStream(temporary)) {
                 values.store(stream, "Tetris Monster sound settings");
             }
-            try {
-                Files.move(temporary, settingsPath, StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, settingsPath, StandardCopyOption.REPLACE_EXISTING);
-            }
+            replaceSettings(temporary);
         } catch (IOException ignored) {
             // 읽기 전용 홈 디렉터리에서도 효과음은 계속 재생한다.
         } finally {
             if (temporary != null) try { Files.deleteIfExists(temporary); }
-                    catch (IOException ignored) { }
+                    catch (IOException cleanupFailure) {
+                        LOG.log(Level.FINE, "Could not remove temporary audio settings", cleanupFailure);
+                    }
+        }
+    }
+
+    private void replaceSettings(Path temporary) throws IOException {
+        try {
+            Files.move(temporary, settingsPath, StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(temporary, settingsPath, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

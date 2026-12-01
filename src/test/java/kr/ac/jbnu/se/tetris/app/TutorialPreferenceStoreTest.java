@@ -20,7 +20,7 @@ public final class TutorialPreferenceStoreTest {
         if (new TutorialPreferenceStore(file).loadSkip()) throw new AssertionError("Replay not saved");
         Files.write(file, "skipTutorial=maybe\n".getBytes(StandardCharsets.UTF_8));
         try { store.loadSkip(); throw new AssertionError("Malformed setting accepted"); }
-        catch (IOException expected) { }
+        catch (IOException expected) { /* 잘못된 설정을 거부한 것이 성공 조건. */ }
         System.out.println("PASS TutorialPreferenceStoreTest");
     }
 }

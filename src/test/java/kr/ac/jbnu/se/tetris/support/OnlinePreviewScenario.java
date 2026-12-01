@@ -3,8 +3,6 @@ package kr.ac.jbnu.se.tetris.support;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import kr.ac.jbnu.se.tetris.app.session.OnlineMatchSession;
-import kr.ac.jbnu.se.tetris.app.session.SessionListener;
-import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RoomState;
 
@@ -39,12 +37,8 @@ public final class OnlinePreviewScenario {
 
     public static void main(String[] args) {
         OnlinePreviewScenario preview = running();
-        preview.getSession().subscribe(new SessionListener() {
-            @Override public void onUpdate(SessionUpdate update) {
-                System.out.println(update.getSnapshot().getPhase() + " "
-                        + update.getSnapshot().getMatchId());
-            }
-        });
+        preview.getSession().subscribe(update -> System.out.println(update.getSnapshot().getPhase() + " "
+                        + update.getSnapshot().getMatchId()));
         preview.getFake().emit(NetworkUpdate.snapshot("preview-room", "preview-match",
                 SampleSnapshots.finished("student-a", "student-b", "student-a")));
         preview.getFake().drain();

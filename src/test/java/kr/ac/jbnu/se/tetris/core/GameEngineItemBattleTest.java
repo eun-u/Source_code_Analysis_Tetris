@@ -134,9 +134,7 @@ public final class GameEngineItemBattleTest {
     }
 
     private static GameEngine engine() {
-        return new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        return new GameEngine(() -> PieceType.O);
     }
 
     private static Board boardOf(GameEngine engine) throws Exception {

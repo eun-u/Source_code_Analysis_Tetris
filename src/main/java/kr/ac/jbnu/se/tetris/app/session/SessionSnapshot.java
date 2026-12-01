@@ -24,6 +24,20 @@ public final class SessionSnapshot {
     public SessionSnapshot(String sessionId, SessionMode mode, SessionPhase phase,
                            String localParticipantId, String matchId, BattleState battleState,
                            SessionCapabilities capabilities, RoomState roomState) {
+        validateIdentity(sessionId, mode, phase, localParticipantId, matchId, capabilities, roomState);
+        validateBattle(phase, localParticipantId, matchId, battleState);
+        this.sessionId = sessionId;
+        this.mode = mode;
+        this.phase = phase;
+        this.localParticipantId = localParticipantId;
+        this.matchId = matchId;
+        this.battleState = battleState == null ? null : BattleSnapshots.copyOf(battleState);
+        this.capabilities = capabilities;
+        this.roomState = roomState;
+    }
+
+    private static void validateIdentity(String sessionId, SessionMode mode, SessionPhase phase,
+            String localParticipantId, String matchId, SessionCapabilities capabilities, RoomState roomState) {
         if (blank(sessionId) || mode == null || phase == null || capabilities == null
                 || (matchId != null && blank(matchId))
                 || (localParticipantId != null && blank(localParticipantId))
@@ -31,6 +45,10 @@ public final class SessionSnapshot {
                         || !roomState.getLocalParticipantId().equals(localParticipantId)))) {
             throw new IllegalArgumentException("Invalid session snapshot");
         }
+    }
+
+    private static void validateBattle(SessionPhase phase, String localParticipantId,
+            String matchId, BattleState battleState) {
         BattleState.Status expected = expectedBattleStatus(phase);
         if (expected != null) {
             if (battleState == null || blank(matchId) || blank(localParticipantId)
@@ -43,14 +61,6 @@ public final class SessionSnapshot {
         } else if (battleState != null) {
             throw new IllegalArgumentException("Inactive session cannot carry a battle state");
         }
-        this.sessionId = sessionId;
-        this.mode = mode;
-        this.phase = phase;
-        this.localParticipantId = localParticipantId;
-        this.matchId = matchId;
-        this.battleState = battleState == null ? null : BattleSnapshots.copyOf(battleState);
-        this.capabilities = capabilities;
-        this.roomState = roomState;
     }
 
     /** 전투를 가진 단계의 기대 전투 상태. 대기·연결 단계처럼 전투가 없는 단계는 null이다. */

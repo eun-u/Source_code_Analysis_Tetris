@@ -57,6 +57,7 @@ import javax.swing.plaf.FontUIResource;
 /** 한국 캠퍼스의 콘크리트·청록 그림자·따뜻한 광석 빛을 공유하는 UI 팔레트. */
 
 public final class UniversityPixelTheme {
+    private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(UniversityPixelTheme.class.getName());
 
     public static final Color BG = new Color(0xE7EBDE);
 
@@ -86,7 +87,8 @@ public final class UniversityPixelTheme {
 
     /** 화면 바깥 여백과 머리글 아래 간격. 모든 메뉴 화면이 같은 값을 쓴다. */
 
-    public static final int GUTTER = 22, HEADER_GAP = 16;
+    public static final int GUTTER = 22;
+    public static final int HEADER_GAP = 16;
 
     // Load the official Regular/Bold font files from the application's classpath.
     // If they are missing, preserve the existing system-font fallback.
@@ -115,9 +117,9 @@ public final class UniversityPixelTheme {
     public static Font font(int size, int style) {
         // Jalnan ships as one heavy face; do not synthesize an extra bold on top.
         if (JALNAN != null) return JALNAN.deriveFont(Font.PLAIN, (float) size);
-        Font preferred = (style & Font.BOLD) != 0
-                ? (ROUND_BOLD != null ? ROUND_BOLD : ROUND_REGULAR)
-                : (ROUND_REGULAR != null ? ROUND_REGULAR : ROUND_BOLD);
+        boolean bold = (style & Font.BOLD) != 0;
+        Font preferred = bold ? ROUND_BOLD : ROUND_REGULAR;
+        if (preferred == null) preferred = bold ? ROUND_REGULAR : ROUND_BOLD;
         if (preferred != null) return preferred.deriveFont(style, (float) size);
         return new Font(FONT_FAMILY, style, size);
     }
@@ -129,7 +131,7 @@ public final class UniversityPixelTheme {
             GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
             return font;
         } catch (IOException | FontFormatException | SecurityException error) {
-            System.err.println("[GameFont] Cannot load Jalnan: " + error.getMessage());
+            LOGGER.log(java.util.logging.Level.WARNING, () -> "[GameFont] Cannot load Jalnan: " + error.getMessage());
             return null;
         }
     }
@@ -137,14 +139,14 @@ public final class UniversityPixelTheme {
     private static Font loadRoundFont(String resourcePath) {
         try (InputStream stream = UniversityPixelTheme.class.getResourceAsStream(resourcePath)) {
             if (stream == null) {
-                System.err.println("[GameFont] Missing font: " + resourcePath);
+                LOGGER.log(java.util.logging.Level.WARNING, () -> "[GameFont] Missing font: " + resourcePath);
                 return null;
             }
             Font loaded = Font.createFont(Font.TRUETYPE_FONT, stream);
             GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(loaded);
             return loaded;
         } catch (IOException | FontFormatException | SecurityException error) {
-            System.err.println("[GameFont] Cannot load font " + resourcePath + ": " + error.getMessage());
+            LOGGER.log(java.util.logging.Level.WARNING, () -> "[GameFont] Cannot load font " + resourcePath + ": " + error.getMessage());
             return null;
         }
     }
@@ -163,12 +165,10 @@ public final class UniversityPixelTheme {
 
         if (component instanceof JTextField) component.setBackground(PANEL);
 
-        if (component instanceof JLabel || component instanceof AbstractButton
-
-                || component instanceof JTextField) {
-
-            if (!isThemeColor(component.getForeground())) component.setForeground(TEXT);
-
+        if ((component instanceof JLabel || component instanceof AbstractButton
+                || component instanceof JTextField)
+                && !isThemeColor(component.getForeground())) {
+            component.setForeground(TEXT);
         }
 
         // All Swing widgets use the common font; keep each component's size and weight.
@@ -228,7 +228,8 @@ public final class UniversityPixelTheme {
 
         // 패널 기본색은 apply()가 칠하는 화면 배경과 같게 두어 기존 화면 색을 바꾸지 않는다.
 
-        ColorUIResource bg = new ColorUIResource(BG), text = new ColorUIResource(TEXT);
+        ColorUIResource bg = new ColorUIResource(BG);
+        ColorUIResource text = new ColorUIResource(TEXT);
 
         ColorUIResource light = new ColorUIResource(PANEL_LIGHT);
 
@@ -400,7 +401,8 @@ public final class UniversityPixelTheme {
 
         double base = luminance(background);
 
-        double dark = luminance(BLACK), light = luminance(TEXT_ON_DARK);
+        double dark = luminance(BLACK);
+        double light = luminance(TEXT_ON_DARK);
 
         double darkContrast = (Math.max(base, dark) + 0.05) / (Math.min(base, dark) + 0.05);
 

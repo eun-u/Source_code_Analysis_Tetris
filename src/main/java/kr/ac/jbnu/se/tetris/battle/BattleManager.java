@@ -1,6 +1,7 @@
 package kr.ac.jbnu.se.tetris.battle;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,6 @@ import kr.ac.jbnu.se.tetris.core.GameEvent;
 import kr.ac.jbnu.se.tetris.core.GameState;
 import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 import kr.ac.jbnu.se.tetris.core.SevenBagGenerator;
-import kr.ac.jbnu.se.tetris.item.ItemSpec;
 import kr.ac.jbnu.se.tetris.item.ItemIds;
 
 /** 가상 시간, 참가자 상태, 공격과 가비지를 처리하는 전투 규칙 소유자. */
@@ -144,10 +144,10 @@ public final class BattleManager {
         for (Participant p : participants.values()) {
             snapshots.put(p.spec.getId(), new ParticipantState(p.spec.getId(), p.spec.getName(),
                     p.hp, p.spec.getMaxHp(), p.controller.getState(), p.eliminated,
-                    p.spec.getCharacter().getId(), p.spec.getCharacter().getItemSlots(), p.items,
-                    p.itemCharges,
+                    p.spec.getCharacter().getId(), p.spec.getCharacter().getItemSlots(),
+                    p.inventory.itemsSnapshot(), p.inventory.chargesSnapshot(),
                     p.fever, Math.max(0, p.feverUntil - elapsedMillis),
-                    Math.max(0, p.warpUntil - elapsedMillis), p.tank.getPendingLines(),
+                    p.inventory.warpRemainingMillis(elapsedMillis), p.tank.getPendingLines(),
                     p.tank.getWaitRemainingMillis(elapsedMillis), gravityMillis(p),
                     p.maxCombo, p.totalDamage));
         }
@@ -161,7 +161,7 @@ public final class BattleManager {
             ActionResult action = p.controller.submit(GameAction.Type.START);
             processCore(p, action, events);
             if (!action.isAccepted() || p.eliminated) {
-                finish(!action.isAccepted() ? "START_FAILED: " + action.getReason() : "START_TOP_OUT", events);
+                finish(action.isAccepted() ? "START_TOP_OUT" : "START_FAILED: " + action.getReason(), events);
                 return result(false, reason, events);
             }
         }
@@ -216,16 +216,15 @@ public final class BattleManager {
                 chargeFever(source, 20);
                 break;
             case ItemIds.TIME_WARP:
-                source.warpUntil = elapsedMillis + 5000;
-                source.warpSlotIndex = source.items.indexOf(id);
+                source.inventory.activateWarp(elapsedMillis);
                 break;
             case ItemIds.NULLIFY:
-                removedByNullify = nullifyRandomItem(target);
+                removedByNullify = target.inventory.nullifyRandom(itemRandom);
                 break;
             default:
                 break;
         }
-        if (!ItemIds.TIME_WARP.equals(id)) consumeItem(source, id);
+        if (!ItemIds.TIME_WARP.equals(id)) source.inventory.consumeFirst(id);
         events.add(event(BattleEvent.Type.ITEM_USED, actorId, target.spec.getId(), 1, id, null));
         if (removedByNullify != null)
             events.add(event(BattleEvent.Type.ITEM_REMOVED, actorId,
@@ -249,8 +248,8 @@ public final class BattleManager {
     }
 
     private String itemRuleRejection(Participant source, Participant target, String id) {
-        return ItemRules.rejection(source.itemLevel, source.items, source == target,
-                source.hp == source.spec.getMaxHp(), source.warpUntil > elapsedMillis, id);
+        return ItemRules.rejection(source.itemLevel, source.inventory.itemsSnapshot(), source == target,
+                source.hp == source.spec.getMaxHp(), source.inventory.isWarpActive(elapsedMillis), id);
     }
 
     private void useHeal(Participant source, String actorId, List<BattleEvent> events) {
@@ -267,11 +266,6 @@ public final class BattleManager {
             return null;
         }
         return "No garbage line to clean".equals(clean.getReason()) ? null : clean.getReason();
-    }
-
-    private String nullifyRandomItem(Participant target) {
-        if (target.items.isEmpty()) return null;
-        return removeItemAt(target, itemRandom.nextInt(target.items.size()));
     }
 
     public synchronized BattleResult forfeit(String actorId) {
@@ -381,17 +375,15 @@ public final class BattleManager {
 
     private void processCore(Participant p, ActionResult action, List<BattleEvent> events) {
         List<GameEvent.ItemExtraction> acquired = new ArrayList<GameEvent.ItemExtraction>();
-        for (GameEvent core : action.getEvents()) processCoreEvent(p, core, events, acquired);
+        EnumSet<GameEvent.Type> types = EnumSet.noneOf(GameEvent.Type.class);
+        for (GameEvent core : action.getEvents()) {
+            processCoreEvent(p, core, events, acquired);
+            types.add(core.getType());
+        }
         for (GameEvent.ItemExtraction ore : acquired) acquire(p, ore, events);
-        if (hasEvent(action, GameEvent.Type.PIECE_PLACED) && !p.eliminated
+        if (types.contains(GameEvent.Type.PIECE_PLACED) && !p.eliminated
                 && p.controller.getState().isAwaitingSpawn())
-            afterPlacement(p, hasEvent(action, GameEvent.Type.LINE_CLEAR), events);
-    }
-
-    private static boolean hasEvent(ActionResult action, GameEvent.Type type) {
-        for (GameEvent core : action.getEvents())
-            if (core.getType() == type) return true;
-        return false;
+            afterPlacement(p, types.contains(GameEvent.Type.LINE_CLEAR), events);
     }
 
     private void processCoreEvent(Participant p, GameEvent core, List<BattleEvent> events,
@@ -439,8 +431,8 @@ public final class BattleManager {
         Participant target = nextLivingTarget(source.spec.getId());
         if (target == null) return;
         boolean perfect = clear.isPerfectClear();
-        boolean boost = !perfect && source.items.contains(ItemIds.DAMAGE_BOOST);
-        boolean shield = !perfect && target.items.contains(ItemIds.SHIELD);
+        boolean boost = !perfect && source.inventory.contains(ItemIds.DAMAGE_BOOST);
+        boolean shield = !perfect && target.inventory.contains(ItemIds.SHIELD);
         DamageManager.Attack computed = damageManager.forLineClear(clear,
                 attackBuff(source, perfect, boost), shield ? .3 : 0);
         int damage = computed.getDamage();
@@ -464,12 +456,15 @@ public final class BattleManager {
 
     private void consumeAutoItems(Participant source, Participant target, boolean boost,
             boolean shield, List<BattleEvent> events) {
-        if (boost && consumeItem(source, ItemIds.DAMAGE_BOOST))
-            events.add(event(BattleEvent.Type.ITEM_USED, source.spec.getId(),
-                    source.spec.getId(), 1, ItemIds.DAMAGE_BOOST, null));
-        if (shield && consumeItem(target, ItemIds.SHIELD))
-            events.add(event(BattleEvent.Type.ITEM_USED, target.spec.getId(),
-                    target.spec.getId(), 1, ItemIds.SHIELD, null));
+        consumeAutoItem(source, ItemIds.DAMAGE_BOOST, boost, events);
+        consumeAutoItem(target, ItemIds.SHIELD, shield, events);
+    }
+
+    private void consumeAutoItem(Participant participant, String id, boolean enabled,
+            List<BattleEvent> events) {
+        if (enabled && participant.inventory.consumeFirst(id))
+            events.add(event(BattleEvent.Type.ITEM_USED, participant.spec.getId(),
+                    participant.spec.getId(), 1, id, null));
     }
 
     private void dealDamage(Participant source, Participant target, int damage, GameEvent clear,
@@ -504,37 +499,15 @@ public final class BattleManager {
     }
     private void acquire(Participant p, GameEvent.ItemExtraction ore, List<BattleEvent> events) {
         String id = ore.getItemId();
-        if (ItemRules.isKnown(id) && p.items.size() < p.spec.getCharacter().getItemSlots()) {
-            int slot = p.items.size();
-            p.items.add(id);
-            p.itemCharges.add(ItemSpec.initialChargesOf(id));
+        int slot = p.inventory.acquire(id, p.spec.getCharacter().getItemSlots());
+        if (slot >= 0) {
             events.add(new BattleEvent(BattleEvent.Type.ITEM_ACQUIRED, ++lastEventId,
                     p.spec.getId(), p.spec.getId(), 1, id, null,
                     ore.getX(), ore.getY(), slot));
         }
     }
-    private static boolean consumeItem(Participant p, String id) {
-        int index = p.items.indexOf(id);
-        if (index < 0) return false;
-        int left = p.itemCharges.get(index) - 1;
-        if (left > 0) p.itemCharges.set(index, left);
-        else removeItemAt(p, index);
-        return true;
-    }
-    private static String removeItemAt(Participant p, int index) {
-        String removed = p.items.remove(index);
-        p.itemCharges.remove(index);
-        if (index == p.warpSlotIndex) p.warpSlotIndex = -1;
-        else if (index < p.warpSlotIndex) p.warpSlotIndex--;
-        return removed;
-    }
     private void expireTimeWarpItems() {
-        for (Participant p : participants.values()) {
-            if (p.warpUntil > 0 && p.warpUntil <= elapsedMillis) {
-                p.warpUntil = 0;
-                if (p.warpSlotIndex >= 0) removeItemAt(p, p.warpSlotIndex);
-            }
-        }
+        for (Participant p : participants.values()) p.inventory.expireWarp(elapsedMillis);
     }
     static List<String> monsterItems(int level) {
         return ItemRules.monsterItems(level);
@@ -555,7 +528,7 @@ public final class BattleManager {
     private int gravityMillis(Participant p) {
         int interval = p.baseGravityMillis;
         if (pvp) interval = pvpGravityAt(elapsedMillis);
-        if (p.warpUntil > elapsedMillis) interval += 100;
+        if (p.inventory.isWarpActive(elapsedMillis)) interval += 100;
         return interval;
     }
     public static int pvpGravityAt(long elapsedMillis) {
@@ -578,7 +551,8 @@ public final class BattleManager {
     }
     private void finishIfOneRemains(List<BattleEvent> events) {
         if (status != BattleState.Status.RUNNING) return;
-        String survivor = null, lastReason = null;
+        String survivor = null;
+        String lastReason = null;
         int alive = 0;
         for (Participant p : participants.values()) {
             if (p.eliminated) lastReason = p.eliminationReason;
@@ -619,8 +593,7 @@ public final class BattleManager {
         private final GameEngine engine;
         private final Controller controller;
         private final GarbageTank tank;
-        private final List<String> items = new ArrayList<String>();
-        private final List<Integer> itemCharges = new ArrayList<Integer>();
+        private final BattleInventory inventory = new BattleInventory();
         private final int baseGravityMillis;
         private final double extraAttackBuff;
         private final int extraGarbage;
@@ -628,8 +601,6 @@ public final class BattleManager {
         private int hp;
         private int fever;
         private long feverUntil;
-        private long warpUntil;
-        private int warpSlotIndex = -1;
         private long gravityAccumulated;
         private int maxCombo;
         private int totalDamage;

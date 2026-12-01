@@ -22,6 +22,8 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javax.imageio.ImageIO;
 import javax.swing.Icon;
@@ -41,6 +43,7 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
  * 오른쪽 아래에 다음 스토리 전투 카드를 둔다. ↑↓·Enter로도 고를 수 있다.
  */
 public class MainLobbyPanel extends JPanel {
+    private static final Logger LOGGER = Logger.getLogger(MainLobbyPanel.class.getName());
     private kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin =
             kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT;
 
@@ -74,15 +77,15 @@ public class MainLobbyPanel extends JPanel {
     private static final String LOCAL_PLAY_STATUS = "로컬 플레이";
     private static final String DEFAULT_PLAYER_NAME = "Player";
 
-    private static final Color GOLD = UniversityPixelTheme.GOLD, MINT = UniversityPixelTheme.MINT;
+    private static final Color GOLD = UniversityPixelTheme.GOLD;
 
     private final GameMenu menu = new GameMenu();
-    private final GameMenu.Item storyButton = menu.add("스토리 시작", null, GOLD);
-    private final GameMenu.Item onlineButton = menu.add("온라인 대전", null, MINT);
-    private final GameMenu.Item localButton = menu.add("로컬 모드", null, MINT);
-    private final GameMenu.Item tutorialButton = menu.add("튜토리얼", null, MINT);
-    private final GameMenu.Item characterButton = menu.add("캐릭터 / 상점", null, GOLD);
-    private final GameMenu.Item serverButton = menu.add("PvP 랭킹", null, MINT);
+    private final GameMenu.Item storyButton = menu.add("스토리 시작");
+    private final GameMenu.Item onlineButton = menu.add("온라인 대전");
+    private final GameMenu.Item localButton = menu.add("로컬 모드");
+    private final GameMenu.Item tutorialButton = menu.add("튜토리얼");
+    private final GameMenu.Item characterButton = menu.add("캐릭터 / 상점");
+    private final GameMenu.Item serverButton = menu.add("PvP 랭킹");
     private final JButton settingsButton = createSettingsIconButton();
     // Keep JLabel for compatibility with existing account-status UI tests.
     private final JLabel account = new ProfileBadge();
@@ -162,7 +165,7 @@ public class MainLobbyPanel extends JPanel {
     private static ImageIcon loadScaledIcon(String path, int width, int height) {
         URL url = MainLobbyPanel.class.getResource(path);
         if (url == null) {
-            System.err.println("Missing resource: " + path);
+            LOGGER.log(Level.WARNING, () -> "Missing resource: " + path);
             return null;
         }
         try {
@@ -171,7 +174,7 @@ public class MainLobbyPanel extends JPanel {
             Image scaled = image.getScaledInstance(width, height, Image.SCALE_SMOOTH);
             return new ImageIcon(scaled);
         } catch (IOException error) {
-            System.err.println("Cannot load icon: " + path + " (" + error.getMessage() + ")");
+            LOGGER.log(Level.WARNING, () -> "Cannot load icon: " + path + " (" + error.getMessage() + ")");
             return null;
         }
     }
@@ -181,7 +184,7 @@ public class MainLobbyPanel extends JPanel {
         try (InputStream stream = MainLobbyPanel.class.getResourceAsStream(path)) {
             return stream == null ? null : ImageIO.read(stream);
         } catch (IOException | IllegalArgumentException error) {
-            System.err.println("Cannot load lobby image " + path + ": " + error.getMessage());
+            LOGGER.log(Level.WARNING, () -> "Cannot load lobby image " + path + ": " + error.getMessage());
             return null;
         }
     }
@@ -205,14 +208,16 @@ public class MainLobbyPanel extends JPanel {
                                 getHeight() / (double) crop.height);
                         int dw = Math.max(1, (int) Math.round(crop.width * scale));
                         int dh = Math.max(1, (int) Math.round(crop.height * scale));
-                        int x = (getWidth() - dw) / 2, y = (getHeight() - dh) / 2;
+                        int x = (getWidth() - dw) / 2;
+                        int y = (getHeight() - dh) / 2;
                         g.drawImage(image, x, y, x + dw, y + dh,
                                 crop.x, crop.y, crop.x + crop.width, crop.y + crop.height, null);
                         return;
                     }
                 }
                 // Missing PNG fallback is still readable and dynamic.
-                int w = getWidth(), h = getHeight();
+                int w = getWidth();
+                int h = getHeight();
                 g.setColor(new Color(0x302521));
                 g.fillRoundRect(1, 2, Math.max(1, w - 2), Math.max(1, h - 4), h - 4, h - 4);
                 g.setColor(online ? new Color(0x258650) : new Color(0xE9DDF9));
@@ -240,14 +245,16 @@ public class MainLobbyPanel extends JPanel {
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
-                int w = getWidth(), h = getHeight();
+                int w = getWidth();
+                int h = getHeight();
                 if (w <= 0 || h <= 0) return;
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
                 int avatarSize = Math.min(65, Math.max(24, h - 4));
-                int avX = 3, avY = (h - avatarSize) / 2;
+                int avX = 3;
+                int avY = (h - avatarSize) / 2;
                 g.setColor(new Color(0x3D2E26));
                 g.fillRoundRect(avX, avY, avatarSize, avatarSize, 13, 13);
                 g.setColor(new Color(0x65ADF0));
@@ -284,7 +291,10 @@ public class MainLobbyPanel extends JPanel {
     /** Draw sprites without transparent padding; preserve original aspect ratio. */
     private static Rectangle visibleBounds(BufferedImage image) {
         if (image == null) return null;
-        int l = image.getWidth(), t = image.getHeight(), r = -1, b = -1;
+        int l = image.getWidth();
+        int t = image.getHeight();
+        int r = -1;
+        int b = -1;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
                 if ((image.getRGB(x, y) >>> 24) <= 20) continue;
@@ -425,7 +435,8 @@ public class MainLobbyPanel extends JPanel {
     }
 
     @Override public void doLayout() {
-        int w = getWidth(), h = getHeight();
+        int w = getWidth();
+        int h = getHeight();
         int pad = UniversityPixelTheme.GUTTER;
 
         // Top bar, right to left: settings / player / online-local badge / currency.
@@ -492,7 +503,8 @@ public class MainLobbyPanel extends JPanel {
         super.paintComponent(graphics); // Clear the previous frame, including positions used before a resize.
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            int w = getWidth(), h = getHeight();
+            int w = getWidth();
+            int h = getHeight();
             g.setPaint(new GradientPaint(0, 0, new Color(0xD9DBD2), 0, h, UniversityPixelTheme.BG));
             g.fillRect(0, 0, w, h);
             BufferedImage selectedBackground = kr.ac.jbnu.se.tetris.ui.seongeun.components.BackgroundSkinAssets
@@ -514,9 +526,11 @@ public class MainLobbyPanel extends JPanel {
             g.fillRect(0, h - 110, w, 110);
             // One connected profile/settings card, matching the reference top bar.
             if (account.getWidth() > 0 && settingsButton.getWidth() > 0) {
-                int x = account.getX(), y = account.getY();
+                int x = account.getX();
+                int y = account.getY();
                 int right = settingsButton.getX() + settingsButton.getWidth();
-                int bw = Math.max(1, right - x), bh = Math.max(1, account.getHeight());
+                int bw = Math.max(1, right - x);
+                int bh = Math.max(1, account.getHeight());
                 g.setColor(new Color(0x30231F));
                 g.fillRoundRect(x, y, bw, bh, 20, 20);
                 g.setColor(new Color(0xFFFAF1));
@@ -576,9 +590,12 @@ public class MainLobbyPanel extends JPanel {
 
     // Dynamic stage information painted over the common wooden PNG.
     private static final class NextBattleCard extends JComponent {
-        String eyebrow = "NEXT BATTLE", title = "술", detail = "LV 1 · 일반 · 대학교 과정";
+        String eyebrow = "NEXT BATTLE";
+        String title = "술";
+        String detail = "LV 1 · 일반 · 대학교 과정";
         String artKey = GameArt.keyForLevel(1);
-        int cleared, total = 9;
+        int cleared;
+        int total = 9;
         boolean boss;
         private transient BufferedImage cachedSprite;
         private transient Rectangle cachedSpriteBounds;
@@ -619,7 +636,8 @@ public class MainLobbyPanel extends JPanel {
                     g.fillRoundRect(65, 80, 270, 262, 18, 18);
                 }
 
-                final int innerX = 80, innerWidth = 240;
+                final int innerX = 80;
+                final int innerWidth = 240;
 
                 // 스테이지 정보 및 몬스터 렌더링
                 paintBattleContent(g, innerX, innerWidth);
@@ -719,6 +737,10 @@ public class MainLobbyPanel extends JPanel {
             g.setFont(bossFont);
             g.drawString(fitText(g.getFontMetrics(), bossText, nameSpace), nameX, labelY);
 
+            paintMonsterSprite(g);
+        }
+
+        private void paintMonsterSprite(Graphics2D g) {
             // 몬스터 이미지 캐시 갱신
             if (cachedKey == null || !cachedKey.equals(artKey)) {
                 cachedKey = artKey;
@@ -764,8 +786,9 @@ public class MainLobbyPanel extends JPanel {
         // Resolve the story chapter using actual stage labels, never the lobby wallpaper.
         private BufferedImage stagePreviewFor(String chapter) {
             if (backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER) {
-                String scene = chapter != null && chapter.contains("졸업") ? "graduation"
-                        : chapter != null && chapter.contains("취업") ? "employment" : "university";
+                String scene = "university";
+                if (chapter != null && chapter.contains("졸업")) scene = "graduation";
+                else if (chapter != null && chapter.contains("취업")) scene = "employment";
                 BufferedImage winter = kr.ac.jbnu.se.tetris.ui.seongeun.components.BackgroundSkinAssets
                         .image(backgroundSkin, scene);
                 if (winter != null) return winter;
@@ -785,9 +808,11 @@ public class MainLobbyPanel extends JPanel {
             g.setColor(new Color(0xE5D9C5));
             g.fillRect(x, y, w, h);
             if (art != null && art.getWidth() > 0 && art.getHeight() > 0) {
-                int srcW = art.getWidth(), srcH = art.getHeight();
+                int srcW = art.getWidth();
+                int srcH = art.getHeight();
                 double aspect = w / (double) h;
-                int cropW = srcW, cropH = srcH;
+                int cropW = srcW;
+                int cropH = srcH;
                 if (srcW / (double) srcH > aspect) {
                     cropW = Math.max(1, (int) Math.round(srcH * aspect));
                 } else {
@@ -819,12 +844,12 @@ public class MainLobbyPanel extends JPanel {
         String path = "/ui/campus-rpg/tetris-monster-logo.png";
         try (InputStream stream = MainLobbyPanel.class.getResourceAsStream(path)) {
             if (stream == null) {
-                System.err.println("Missing lobby logo image: " + path);
+                LOGGER.log(Level.WARNING, () -> "Missing lobby logo image: " + path);
                 return null;
             }
             return ImageIO.read(stream);
         } catch (IOException error) {
-            System.err.println("Cannot load lobby logo: " + error.getMessage());
+            LOGGER.log(Level.WARNING, () -> "Cannot load lobby logo: " + error.getMessage());
             return null;
         }
     }
@@ -833,12 +858,12 @@ public class MainLobbyPanel extends JPanel {
         String path = "/ui/campus-rpg/icons/lobby_coin.png";
         try (InputStream stream = MainLobbyPanel.class.getResourceAsStream(path)) {
             if (stream == null) {
-                System.err.println("Missing coin image: " + path);
+                LOGGER.log(Level.WARNING, () -> "Missing coin image: " + path);
                 return null;
             }
             return ImageIO.read(stream);
         } catch (IOException error) {
-            System.err.println("Cannot load coin image: " + error.getMessage());
+            LOGGER.log(Level.WARNING, () -> "Cannot load coin image: " + error.getMessage());
             return null;
         }
     }
@@ -880,7 +905,10 @@ public class MainLobbyPanel extends JPanel {
 
     /** 스토리 진행도를 메뉴 배지와 다음 전투 카드에 보여 준다. */
     public void setStoryProgress(int cleared, int total) {
-        storyButton.setText(cleared == 0 ? "스토리 시작" : cleared >= total ? "다시 플레이" : "이어하기");
+        String action = "이어하기";
+        if (cleared == 0) action = "스토리 시작";
+        else if (cleared >= total) action = "다시 플레이";
+        storyButton.setText(action);
         // Do not overlay floating progress badges on baked-in PNG artwork.
         String progress = cleared + " / " + total;
         storyButton.setBadge(null, GOLD);

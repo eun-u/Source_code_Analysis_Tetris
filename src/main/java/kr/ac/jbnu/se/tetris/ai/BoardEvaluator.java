@@ -15,7 +15,7 @@ public final class BoardEvaluator {
     public double score(BoardState board, int clearedLines) {
         if (board == null || clearedLines < 0) throw new IllegalArgumentException("Invalid board result");
         int[] heights = columnHeights(board);
-        int holes = countHoles(board);
+        int holes = countHoles(board, heights);
         int aggregate = 0;
         int maximum = 0;
         int bumpiness = 0;
@@ -38,24 +38,24 @@ public final class BoardEvaluator {
     private static int[] columnHeights(BoardState board) {
         int[] heights = new int[board.getWidth()];
         for (int x = 0; x < heights.length; x++) {
-            for (int y = board.getHeight() - 1; y >= 0; y--) {
-                if (board.getCell(x, y) != PieceType.EMPTY) {
-                    heights[x] = y + 1;
-                    break;
-                }
-            }
+            heights[x] = columnHeight(board, x);
         }
         return heights;
     }
 
+    static int columnHeight(BoardState board, int x) {
+        for (int y = board.getHeight() - 1; y >= 0; y--) {
+            if (board.getCell(x, y) != PieceType.EMPTY) return y + 1;
+        }
+        return 0;
+    }
+
     /** 블록 아래에 가려진 빈 칸의 수 */
-    private static int countHoles(BoardState board) {
+    private static int countHoles(BoardState board, int[] heights) {
         int holes = 0;
-        for (int x = 0; x < board.getWidth(); x++) {
-            boolean filledAbove = false;
-            for (int y = board.getHeight() - 1; y >= 0; y--) {
-                if (board.getCell(x, y) != PieceType.EMPTY) filledAbove = true;
-                else if (filledAbove) holes++;
+        for (int x = 0; x < heights.length; x++) {
+            for (int y = 0; y < heights[x]; y++) {
+                if (board.getCell(x, y) == PieceType.EMPTY) holes++;
             }
         }
         return holes;

@@ -118,7 +118,8 @@ public final class PlayerSaveStore {
                 Arrays.asList(DEFAULT_CHARACTER, "attacker", "defender", "utility"));
         private final int coins;
         private final String selected;
-        private final Set<String> owned, cleared;
+        private final Set<String> owned;
+        private final Set<String> cleared;
         private final Set<String> ownedBackgroundSkins;
         private final String equippedBackgroundSkin;
 
@@ -189,7 +190,7 @@ public final class PlayerSaveStore {
         /** 클리어 기록은 건드리지 않고 코인만 더한다(재클리어 보상용). */
         public Data withCoins(int amount) {
             if (amount < 0) throw new IllegalArgumentException("Invalid reward");
-            return amount == 0 ? this : new Data(Math.addExact(coins, amount), selected, owned, cleared);
+            return amount == 0 ? this : copy(Math.addExact(coins, amount), selected, owned, cleared);
         }
         public Data withFirstClear(String encounterId, int reward) {
             if (encounterId == null || encounterId.trim().isEmpty() || reward < 0)

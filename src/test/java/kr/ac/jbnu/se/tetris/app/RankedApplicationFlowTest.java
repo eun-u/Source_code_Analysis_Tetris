@@ -12,7 +12,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -23,14 +22,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import javax.swing.JButton;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
 import javax.swing.JPasswordField;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
-import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.LeaderboardPanel;
@@ -292,17 +287,6 @@ public final class RankedApplicationFlowTest {
             JButton found = button(child, text); if (found != null) return found;
         }
         return null;
-    }
-
-    private static JMenuItem menuItem(JMenuBar bar, String text) {
-        for (int menu = 0; menu < bar.getMenuCount(); menu++) {
-            JMenu group = bar.getMenu(menu);
-            for (int item = 0; item < group.getItemCount(); item++) {
-                JMenuItem found = group.getItem(item);
-                if (found != null && text.equals(found.getText())) return found;
-            }
-        }
-        throw new AssertionError("Missing menu: " + text);
     }
 
     private static <T extends Component> T child(Component root, Class<T> type) {

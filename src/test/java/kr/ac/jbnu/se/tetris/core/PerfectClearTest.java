@@ -122,7 +122,7 @@ public final class PerfectClearTest {
     }
 
     private static PieceGenerator constant(final PieceType piece) {
-        return new PieceGenerator() { public PieceType nextPiece() { return piece; } };
+        return () -> piece;
     }
 
     private static ActionResult send(GameEngine engine, GameAction.Type type, long sequence) {

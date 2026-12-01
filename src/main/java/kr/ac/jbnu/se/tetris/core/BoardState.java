@@ -8,10 +8,6 @@ public final class BoardState {
     private final long[] origins;
     private final String[] itemIds;
 
-    BoardState(int width, int height, PieceType[] cells) {
-        this(width, height, cells, new long[cells.length], new String[cells.length]);
-    }
-
     BoardState(int width, int height, PieceType[] cells, long[] origins, String[] itemIds) {
         if (origins == null || itemIds == null || origins.length != cells.length
                 || itemIds.length != cells.length) throw new IllegalArgumentException("Invalid cell metadata");
@@ -25,20 +21,22 @@ public final class BoardState {
     public int getWidth() { return width; }
     public int getHeight() { return height; }
 
-    public PieceType getCell(int x, int y) {
+    private int indexOf(int x, int y) {
         if (x < 0 || x >= width || y < 0 || y >= height) {
             throw new IndexOutOfBoundsException("Cell outside board: " + x + "," + y);
         }
-        return cells[y * width + x];
+        return y * width + x;
+    }
+
+    public PieceType getCell(int x, int y) {
+        return cells[indexOf(x, y)];
     }
 
     public long getOriginId(int x, int y) {
-        getCell(x, y);
-        return origins[y * width + x];
+        return origins[indexOf(x, y)];
     }
 
     public String getItemId(int x, int y) {
-        getCell(x, y);
-        return itemIds[y * width + x];
+        return itemIds[indexOf(x, y)];
     }
 }

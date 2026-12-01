@@ -33,29 +33,28 @@ public final class BattleBoundaryTest {
                 mutable, ready.getWinnerId(), ready.getReason());
         mutable.clear();
         check(display.getParticipants().size() == 2, "Caller map cannot change battle");
-        rejectUnsupported(new Runnable() { public void run() { display.getParticipants().clear(); } });
+        rejectUnsupported(() -> display.getParticipants().clear());
 
         ParticipantState one = ready.getParticipant("a");
-        reject(new Runnable() { public void run() {
-            BattleSnapshots.participant("wrong", one.getName(), one.getHp(), one.getMaxHp(),
-                    one.getGameState(), false);
-        }});
-        reject(new Runnable() { public void run() {
-            BattleSnapshots.participant("a", one.getName(), 0, one.getMaxHp(),
-                    one.getGameState(), false);
-        }});
+        reject(() -> BattleSnapshots.participant("wrong", one.getName(), one.getHp(), one.getMaxHp(),
+                    one.getGameState(), false));
+        reject(() -> BattleSnapshots.participant("a", one.getName(), 0, one.getMaxHp(),
+                    one.getGameState(), false));
+        reject(() -> BattleSnapshots.participant("a", " ", one.getHp(), one.getMaxHp(),
+                one.getGameState(), false));
+        reject(() -> BattleSnapshots.participant("a", one.getName(), one.getHp(), one.getMaxHp(),
+                one.getGameState(), false, " ", 3, Arrays.asList("damage"),
+                0, 0, 0, 0, 0, 500, 0, 0));
+        reject(() -> BattleSnapshots.participant("a", one.getName(), one.getHp(), one.getMaxHp(),
+                one.getGameState(), false, "student", 3, Arrays.asList(" "),
+                0, 0, 0, 0, 0, 500, 0, 0));
         Map<String, ParticipantState> wrong = new LinkedHashMap<String, ParticipantState>();
         wrong.put("wrong", one);
         wrong.put("b", ready.getParticipant("b"));
-        reject(new Runnable() { public void run() {
-            BattleSnapshots.battle(BattleState.Status.READY, 0, wrong, null, null);
-        }});
-        reject(new Runnable() { public void run() {
-            BattleSnapshots.battle(BattleState.Status.READY, 0, ready.getParticipants(), "a", null);
-        }});
-        reject(new Runnable() { public void run() {
-            BattleSnapshots.battle(BattleState.Status.FINISHED, 1, ready.getParticipants(), "missing", "FORFEIT");
-        }});
+        reject(() -> BattleSnapshots.battle(BattleState.Status.READY, 0, wrong, null, null));
+        reject(() -> BattleSnapshots.battle(BattleState.Status.READY, 0, ready.getParticipants(), "a", null));
+        reject(() -> BattleSnapshots.battle(BattleState.Status.FINISHED, 1, ready.getParticipants(), "missing", "FORFEIT"));
+        reject(() -> BattleSnapshots.battle(BattleState.Status.FINISHED, 1, ready.getParticipants(), null, " "));
 
         check(battle.start().isAccepted(), "Start");
         compare(battle.getState(), BattleSnapshots.copyOf(battle.getState()));
@@ -83,12 +82,8 @@ public final class BattleBoundaryTest {
                 battle.submitItem("missing", new GameAction.ItemUse("damage", "p1")));
         rejectWithoutChange(battle, before, "INVALID_PAYLOAD",
                 battle.submit("p0", GameAction.Type.USE_ITEM));
-        reject(new Runnable() { public void run() {
-            new GameAction.ItemUse(" ", "p1");
-        }});
-        reject(new Runnable() { public void run() {
-            new GameAction.TargetCell(-1, 0);
-        }});
+        reject(() -> new GameAction.ItemUse(" ", "p1"));
+        reject(() -> new GameAction.TargetCell(-1, 0));
     }
 
     private static void forfeitAcrossRoomSizes() {

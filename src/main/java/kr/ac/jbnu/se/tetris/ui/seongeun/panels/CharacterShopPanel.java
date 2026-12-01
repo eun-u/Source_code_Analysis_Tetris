@@ -23,7 +23,7 @@ public final class CharacterShopPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.c
     private final PixelButton back = new CampusBackButton("돌아가기");
     private final Map<String, JPanel> cards = new LinkedHashMap<String, JPanel>();
     private final Map<String, JLabel> badges = new LinkedHashMap<String, JLabel>();
-    private final Map<String, JButton> actions = new LinkedHashMap<String, JButton>();
+    private final Map<String, PixelButton> actions = new LinkedHashMap<String, PixelButton>();
     private transient Consumer<String> selection;
     private transient Consumer<BackgroundSkin> skinSelection;
     private final Map<BackgroundSkin, PixelButton> skinActions = new LinkedHashMap<BackgroundSkin, PixelButton>();
@@ -40,18 +40,18 @@ public final class CharacterShopPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.c
         wallet.setValue(0);
         add(UniversityPixelTheme.screenHeader("CHARACTER SHOP", "캐릭터 / 상점", wallet, back), BorderLayout.NORTH);
 
-        JPanel cards = new JPanel(new GridLayout(2, 2, 17, 17));
-        cards.setOpaque(false);
+        JPanel characterCards = new JPanel(new GridLayout(2, 2, 17, 17));
+        characterCards.setOpaque(false);
         CharacterCatalog catalog = CharacterCatalog.loadDefault();
         for (CharacterSpec spec : catalog.all()) {
-            cards.add(card(spec));
+            characterCards.add(card(spec));
         }
         // 카드가 화면 높이만큼 늘어나지 않도록 위쪽에 붙여 내용 크기만 쓰게 한다.
         JPanel holder = new JPanel(new BorderLayout()); holder.setOpaque(false);
         JPanel sections = new JPanel(); sections.setOpaque(false);
         sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
-        cards.setAlignmentX(Component.LEFT_ALIGNMENT);
-        sections.add(cards);
+        characterCards.setAlignmentX(Component.LEFT_ALIGNMENT);
+        sections.add(characterCards);
         sections.add(Box.createVerticalStrut(24));
         JLabel skinsTitle = UniversityPixelTheme.label("배경 스킨 · 로비 / 스토리 전투", 23, Font.BOLD, UniversityPixelTheme.TEXT);
         skinsTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -88,9 +88,10 @@ public final class CharacterShopPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.c
         JLabel name = new JLabel(spec.getName());
         name.setFont(UniversityPixelTheme.font(23, Font.BOLD));
         name.setForeground(UniversityPixelTheme.TEXT);
-        String extra = spec.getDamageBuff() > 0 ? "피해 +" + (int) (spec.getDamageBuff() * 100) + "%"
-                : spec.getMaxHp() > 100 ? "최대 HP +" + (spec.getMaxHp() - 100)
-                : spec.getItemSlots() > 3 ? "아이템 슬롯 " + spec.getItemSlots() + "칸" : "기본 능력치";
+        String extra = "기본 능력치";
+        if (spec.getDamageBuff() > 0) extra = "피해 +" + (int) (spec.getDamageBuff() * 100) + "%";
+        else if (spec.getMaxHp() > 100) extra = "최대 HP +" + (spec.getMaxHp() - 100);
+        else if (spec.getItemSlots() > 3) extra = "아이템 슬롯 " + spec.getItemSlots() + "칸";
         JLabel stats = new JLabel("HP " + spec.getMaxHp() + "  ·  " + extra);
         stats.setForeground(UniversityPixelTheme.TEXT_SUB);
         stats.setFont(UniversityPixelTheme.font(13, Font.PLAIN));
@@ -105,7 +106,7 @@ public final class CharacterShopPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.c
         details.add(name); details.add(Box.createVerticalStrut(5)); details.add(role);
         details.add(Box.createVerticalStrut(8)); details.add(stats);
         card.add(details, BorderLayout.CENTER);
-        JButton action = new PixelButton("");
+        PixelButton action = new PixelButton("");
         action.setPreferredSize(new Dimension(250, 55));
         action.addActionListener(event -> { if (selection != null) selection.accept(spec.getId()); });
         actions.put(spec.getId(), action);
@@ -167,8 +168,7 @@ public final class CharacterShopPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.c
             // 배경 스킨 버튼 상태 갱신
             updateSkinButton(skin, button, coins, worn, mine, ready);
 
-            UniversityPixelTheme.setChip(skinBadges.get(skin), worn ? "장착 중" : mine ? "보유" : "미보유",
-                    worn ? UniversityPixelTheme.MINT : mine ? UniversityPixelTheme.LINE : UniversityPixelTheme.PANEL_LIGHT);
+            updateOwnershipChip(skinBadges.get(skin), worn, mine);
         }
     }
 
@@ -238,16 +238,25 @@ public final class CharacterShopPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.c
 
     public void setData(int coins, Set<String> owned, String selected, Map<String, Integer> prices) {
         wallet.setValue(coins);
-        for (Map.Entry<String, JButton> entry : actions.entrySet()) {
+        for (Map.Entry<String, PixelButton> entry : actions.entrySet()) {
             String id = entry.getKey();
-            JButton action = entry.getValue();
-            PixelButton button = (PixelButton) action;
-            boolean equipped = id.equals(selected), mine = owned.contains(id);
+            PixelButton button = entry.getValue();
+            boolean equipped = id.equals(selected);
+            boolean mine = owned.contains(id);
             updateCharacterButton(button, id, coins, equipped, mine, prices);
-            UniversityPixelTheme.setChip(badges.get(id), equipped ? "장착 중" : mine ? "보유" : "미보유",
-                    equipped ? UniversityPixelTheme.MINT : mine ? UniversityPixelTheme.LINE : UniversityPixelTheme.PANEL_LIGHT);
+            updateOwnershipChip(badges.get(id), equipped, mine);
             // Rounded card border remains intact when an equipped character changes.
             cards.get(id).repaint();
+        }
+    }
+
+    private static void updateOwnershipChip(JLabel chip, boolean equipped, boolean owned) {
+        if (equipped) {
+            UniversityPixelTheme.setChip(chip, "장착 중", UniversityPixelTheme.MINT);
+        } else if (owned) {
+            UniversityPixelTheme.setChip(chip, "보유", UniversityPixelTheme.LINE);
+        } else {
+            UniversityPixelTheme.setChip(chip, "미보유", UniversityPixelTheme.PANEL_LIGHT);
         }
     }
 

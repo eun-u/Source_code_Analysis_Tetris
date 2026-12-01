@@ -6,6 +6,7 @@ public final class BoardTest {
         geometryAndRotations();
         collisionAndSnapshot();
         lineCompression();
+        rowChangesPreserveItemIdentity();
     }
 
     private static void geometryAndRotations() {
@@ -34,6 +35,17 @@ public final class BoardTest {
             }
             check(initial.rotateRight().rotateLeft().x(0) == initial.x(0), "Inverse rotation");
             if (types[t] == PieceType.O) check(initial.rotateRight() == initial, "O keeps orientation");
+            for (int ore = 0; ore < 4; ore++) {
+                Piece item = Piece.withItem(types[t], "heal", 42, ore);
+                Piece restored = item.rotateLeft().rotateRight();
+                for (int i = 0; i < 4; i++) {
+                    check(restored.x(i) == item.x(i) && restored.y(i) == item.y(i),
+                            "Item piece inverse rotation preserves every cell");
+                    check(restored.hasOreAt(i) == (i == ore), "Rotation preserves ore cell identity");
+                }
+                check(restored.getIdentity() == 42 && "heal".equals(restored.getItemId()),
+                        "Rotation preserves source piece and item");
+            }
         }
     }
 
@@ -53,6 +65,14 @@ public final class BoardTest {
         boolean threw = false;
         try { before.getCell(-1, 0); } catch (IndexOutOfBoundsException expected) { threw = true; }
         check(threw, "Bounds check");
+        check(before.getOriginId(0, 0) == 0 && before.getItemId(0, 0) == null,
+                "Snapshot metadata at a valid cell");
+        threw = false;
+        try { before.getOriginId(-1, 0); } catch (IndexOutOfBoundsException expected) { threw = true; }
+        check(threw, "Origin metadata bounds check");
+        threw = false;
+        try { before.getItemId(0, 22); } catch (IndexOutOfBoundsException expected) { threw = true; }
+        check(threw, "Item metadata bounds check");
     }
 
     private static void lineCompression() {
@@ -74,6 +94,28 @@ public final class BoardTest {
         check(multi.getCell(3, 0) == PieceType.I, "Intervening row compressed");
         check(multi.getCell(7, 1) == PieceType.J, "Upper row compressed");
         check(multi.getCell(7, 21) == PieceType.EMPTY, "Unused top cleared");
+    }
+
+    private static void rowChangesPreserveItemIdentity() {
+        Board board = new Board();
+        board.place(Piece.withItem(PieceType.O, "heal", 42, 0), 3, 3);
+        for (int x = 0; x < 10; x++) board.setCell(x, 0, PieceType.T);
+        check(board.removeFullLines() == 1, "Remove row below item piece");
+        check(board.snapshot().getOriginId(3, 2) == 42
+                && "heal".equals(board.snapshot().getItemId(3, 2)), "Compression moves ore with source identity");
+        check(board.snapshot().getOriginId(4, 2) == 42 && board.snapshot().getItemId(4, 2) == null,
+                "Non-ore piece cells retain identity without acquiring an item");
+        check(!board.addGarbageLine(4), "Garbage insertion has room");
+        check(board.snapshot().getOriginId(3, 3) == 42
+                && "heal".equals(board.snapshot().getItemId(3, 3)), "Garbage moves ore upward");
+        check(board.clearBottomGarbageLine(), "Remove inserted garbage");
+        check(board.snapshot().getOriginId(3, 2) == 42
+                && "heal".equals(board.snapshot().getItemId(3, 2)), "Garbage removal restores ore position");
+        for (int x = 0; x < 10; x++) {
+            check(board.snapshot().getCell(x, 21) == PieceType.EMPTY
+                    && board.snapshot().getOriginId(x, 21) == 0
+                    && board.snapshot().getItemId(x, 21) == null, "Cleared top row has no stale metadata");
+        }
     }
 
     private static void check(boolean condition, String message) {

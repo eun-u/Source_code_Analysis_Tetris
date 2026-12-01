@@ -9,7 +9,6 @@ import java.time.Instant;
 import kr.ac.jbnu.se.tetris.auth.AuthException;
 import kr.ac.jbnu.se.tetris.auth.AuthIdentity;
 import kr.ac.jbnu.se.tetris.auth.TokenVerifier;
-import kr.ac.jbnu.se.tetris.auth.UsernameIdentity;
 
 /** Verifies current Firebase ID tokens, including revocation and disabled accounts. */
 public final class FirebaseTokenVerifier implements TokenVerifier {

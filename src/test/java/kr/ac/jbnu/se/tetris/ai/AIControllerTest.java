@@ -9,7 +9,6 @@ import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameEngine;
 import kr.ac.jbnu.se.tetris.core.GameState;
 import kr.ac.jbnu.se.tetris.core.PieceType;
-import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 
 /** 비동기 AI 계획의 중복 요청, 취소, 낡은 상태 폐기를 확인 */
 public final class AIControllerTest {
@@ -23,12 +22,10 @@ public final class AIControllerTest {
         GameEngine engine = engine();
         final CountDownLatch entered = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
-        try (AIController controller = new AIController(new AIStrategy() {
-            public AIPlan plan(GameState state) {
-                entered.countDown();
-                awaitIgnoringInterrupt(release);
-                throw new IllegalArgumentException("stale strategy failed");
-            }
+        try (AIController controller = new AIController(state -> {
+            entered.countDown();
+            awaitIgnoringInterrupt(release);
+            throw new IllegalArgumentException("stale strategy failed");
         })) {
             try {
                 check(controller.request(engine.getState()), "Stale failure request accepted");
@@ -57,13 +54,11 @@ public final class AIControllerTest {
         final CountDownLatch release = new CountDownLatch(1);
         final AtomicBoolean daemon = new AtomicBoolean();
         final Thread caller = Thread.currentThread();
-        try (AIController controller = new AIController(new AIStrategy() {
-            public AIPlan plan(GameState snapshot) {
-                daemon.set(Thread.currentThread().isDaemon() && Thread.currentThread() != caller);
-                entered.countDown();
-                awaitIgnoringInterrupt(release);
-                return hardDrop(snapshot);
-            }
+        try (AIController controller = new AIController(snapshot -> {
+            daemon.set(Thread.currentThread().isDaemon() && Thread.currentThread() != caller);
+            entered.countDown();
+            awaitIgnoringInterrupt(release);
+            return hardDrop(snapshot);
         })) {
             try {
                 long before = System.nanoTime();
@@ -94,15 +89,13 @@ public final class AIControllerTest {
         final CountDownLatch entered = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
         final int[] calls = { 0 };
-        try (AIController controller = new AIController(new AIStrategy() {
-            public AIPlan plan(GameState state) {
-                synchronized (calls) { calls[0]++; }
-                if (state.getVersion() == 1) {
-                    entered.countDown();
-                    awaitIgnoringInterrupt(release);
-                }
-                return hardDrop(state);
+        try (AIController controller = new AIController(state -> {
+            synchronized (calls) { calls[0]++; }
+            if (state.getVersion() == 1) {
+                entered.countDown();
+                awaitIgnoringInterrupt(release);
             }
+            return hardDrop(state);
         })) {
             try {
                 check(controller.request(engine.getState()), "Initial request");
@@ -121,9 +114,7 @@ public final class AIControllerTest {
             }
         }
 
-        try (AIController failing = new AIController(new AIStrategy() {
-            public AIPlan plan(GameState state) { throw new IllegalArgumentException("broken strategy"); }
-        })) {
+        try (AIController failing = new AIController(state -> { throw new IllegalArgumentException("broken strategy"); })) {
             check(failing.request(engine.getState()), "Failure request accepted");
             waitFinished(failing);
             boolean surfaced = false;
@@ -136,9 +127,7 @@ public final class AIControllerTest {
     }
 
     private static GameEngine engine() {
-        GameEngine engine = new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        GameEngine engine = new GameEngine(() -> PieceType.O);
         check(engine.dispatch(new GameAction(GameAction.Type.START, "local", 0)).isAccepted(), "Start");
         return engine;
     }

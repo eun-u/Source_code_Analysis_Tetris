@@ -1,6 +1,8 @@
 FROM eclipse-temurin:8-jdk-jammy AS build
 # Wrapper checksum pins the ZIP; unzip prevents its tar.gz fallback on Linux.
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip fontconfig fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl unzip fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 ENV MAVEN_OPTS="-Xmx256m"
 WORKDIR /workspace
 COPY .mvn/ .mvn/

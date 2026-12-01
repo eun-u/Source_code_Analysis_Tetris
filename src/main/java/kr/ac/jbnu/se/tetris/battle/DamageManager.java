@@ -58,7 +58,7 @@ public final class DamageManager {
     }
 
     private static boolean isFiniteNonNegative(double value) {
-        return !Double.isNaN(value) && !Double.isInfinite(value) && value >= 0.0;
+        return Double.isFinite(value) && value >= 0.0;
     }
 
     /** 상대 HP에서 차감할 피해와 상대에게 보낼 가비지 줄 수를 담은 불변 결과 */

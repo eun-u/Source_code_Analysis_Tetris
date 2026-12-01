@@ -5,7 +5,6 @@ import kr.ac.jbnu.se.tetris.core.ActionResult;
 import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameEngine;
 import kr.ac.jbnu.se.tetris.core.GameState;
-import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 import kr.ac.jbnu.se.tetris.core.PieceType;
 import kr.ac.jbnu.se.tetris.story.MonsterSpec;
 import kr.ac.jbnu.se.tetris.story.MonsterTier;
@@ -151,9 +150,7 @@ public final class WeightPoliciesTest {
     }
 
     private static GameEngine fixedEngine() {
-        return new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        return new GameEngine(() -> PieceType.O);
     }
 
     private static void apply(GameEngine engine, PlayerProfile profile,

@@ -48,7 +48,7 @@ public final class StageCatalogTest {
                 && stages.get(0).getEncounters().get(0).getDifficulty().getExtraGarbageLines() == 0
                 && stages.get(2).getEncounters().get(2).getDifficulty().getMonsterItemLevel() == 5,
                 "단일 스토리 설정 파일에서 첫·마지막 전투 난이도 로드");
-        expectUnsupported(() -> stages.clear());
+        expectUnsupported(stages::clear);
         expectUnsupported(() -> stages.get(0).getEncounters().clear());
     }
 

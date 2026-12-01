@@ -27,6 +27,11 @@ public final class PlayerSaveStoreTest {
             assert replayed.getCoins() == afterFirst.getCoins() + 6
                     && replayed.getCleared().equals(afterFirst.getCleared());
             assert afterFirst.withCoins(0) == afterFirst;
+            PlayerSaveStore.Data winter = initial.withFirstClear(first, 300)
+                    .withPurchasedBackgroundSkin(BackgroundSkin.WINTER.getId());
+            PlayerSaveStore.Data winterReward = winter.withCoins(6);
+            assert winterReward.getOwnedBackgroundSkins().equals(winter.getOwnedBackgroundSkins());
+            assert winterReward.getEquippedBackgroundSkin().equals(BackgroundSkin.WINTER.getId());
             PlayerSaveStore.Data afterSecond = afterFirst.withFirstClear(second, 50);
             store.save(afterSecond);
             PlayerSaveStore.Data reloaded = store.load();
@@ -82,7 +87,8 @@ public final class PlayerSaveStoreTest {
         public void close() throws IOException {
             try (java.util.stream.Stream<Path> files = Files.walk(path)) {
                 files.sorted(Comparator.reverseOrder()).forEach(file -> {
-                    try { Files.deleteIfExists(file); } catch (IOException ignored) { }
+                    try { Files.deleteIfExists(file); }
+                    catch (IOException failed) { throw new java.io.UncheckedIOException(failed); }
                 });
             }
         }

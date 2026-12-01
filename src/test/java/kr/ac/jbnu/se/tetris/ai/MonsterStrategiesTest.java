@@ -10,7 +10,6 @@ import kr.ac.jbnu.se.tetris.core.ActionResult;
 import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameEngine;
 import kr.ac.jbnu.se.tetris.core.GameState;
-import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 import kr.ac.jbnu.se.tetris.core.PieceType;
 import kr.ac.jbnu.se.tetris.app.MonsterStrategies;
 import kr.ac.jbnu.se.tetris.story.MonsterSpec;
@@ -35,7 +34,7 @@ public final class MonsterStrategiesTest {
                 && "BOSS".equals(boss.getPolicyId()), "Story profiles select three implemented policies");
         check(normal.getDelayMillis() > elite.getDelayMillis()
                 && elite.getDelayMillis() > boss.getDelayMillis(), "Configured action intervals");
-        reject(new Runnable() { public void run() { AIProfileCatalog.loadDefault().get("missing"); } });
+        reject(() -> AIProfileCatalog.loadDefault().get("missing"));
 
         String valid = "profiles=test\n"
                 + "test.policy=FIXED\ntest.delayMillis=1000\ntest.maxSearchStates=700\n"
@@ -80,13 +79,9 @@ public final class MonsterStrategiesTest {
             ActionResult applied = engine.dispatch(new GameAction(action, "local", sequence++));
             check(applied.isAccepted(), "Engine accepts every planned action: " + action);
         }
-        reject(new Runnable() {
-            public void run() {
-                new AIPlan(2, java.util.Collections.singletonList(GameAction.Type.HARD_DROP),
+        reject(() -> new AIPlan(2, java.util.Collections.singletonList(GameAction.Type.HARD_DROP),
                         1, 0, 0, false, new PolicyDecision("FIXED", HeuristicWeights.SAFE,
-                                null, 1, 3));
-            }
-        });
+                                null, 1, 3)));
         for (MonsterTier tier : MonsterTier.values()) {
             String id = tier == MonsterTier.NORMAL ? "normal_default"
                     : tier == MonsterTier.ELITE ? "elite_default" : "boss_default";
@@ -99,12 +94,8 @@ public final class MonsterStrategiesTest {
                     && !assembled.getPolicyDecision().isFallback(),
                     "Monster strategy assembles policy for " + tier);
         }
-        reject(new Runnable() {
-            public void run() {
-                new AIContext("match-1", state, 101, 100,
-                        new PlayerProfile().snapshot(), 8, null, null);
-            }
-        });
+        reject(() -> new AIContext("match-1", state, 101, 100,
+                        new PlayerProfile().snapshot(), 8, null, null));
     }
 
     private static void policyRuntimeFallback() {
@@ -113,39 +104,19 @@ public final class MonsterStrategiesTest {
         check(engine.dispatch(new GameAction(GameAction.Type.START, "local", 0)).isAccepted(), "Start");
         final AIContext context = new AIContext("fallback-match", engine.getState(), 100, 100,
                 new PlayerProfile().snapshot(), 31, selected.getBaseWeights(), "stable-phase");
-        fallbackPlan(selected, context, new WeightPolicy() {
-            public PolicyDecision decide(AIContext ignored, AIProfile profile) {
-                throw new IllegalStateException("broken adaptive policy");
-            }
+        fallbackPlan(selected, context, (ignored, profile) -> {
+            throw new IllegalStateException("broken adaptive policy");
         }, "POLICY_EXCEPTION");
-        fallbackPlan(selected, context, new WeightPolicy() {
-            public PolicyDecision decide(AIContext ignored, AIProfile profile) { return null; }
-        }, "NO_POLICY_DECISION");
-        fallbackPlan(selected, context, new WeightPolicy() {
-            public PolicyDecision decide(AIContext ignored, AIProfile profile) {
-                return new PolicyDecision("OTHER", profile.getBaseWeights(), "wrong",
-                        context.getDecisionId(), context.getGameState().getVersion());
-            }
-        }, "POLICY_ID_MISMATCH");
-        fallbackPlan(selected, context, new WeightPolicy() {
-            public PolicyDecision decide(AIContext ignored, AIProfile profile) {
-                return new PolicyDecision(profile.getPolicyId(), profile.getBaseWeights(), "wrong",
-                        context.getDecisionId() + 1, context.getGameState().getVersion());
-            }
-        }, "DECISION_ID_MISMATCH");
-        fallbackPlan(selected, context, new WeightPolicy() {
-            public PolicyDecision decide(AIContext ignored, AIProfile profile) {
-                return new PolicyDecision(profile.getPolicyId(), profile.getBaseWeights(), "wrong",
-                        context.getDecisionId(), context.getGameState().getVersion() + 1);
-            }
-        }, "SOURCE_VERSION_MISMATCH");
-        fallbackPlan(selected, context, new WeightPolicy() {
-            public PolicyDecision decide(AIContext ignored, AIProfile profile) {
-                return new PolicyDecision(profile.getPolicyId(),
+        fallbackPlan(selected, context, (ignored, profile) -> null, "NO_POLICY_DECISION");
+        fallbackPlan(selected, context, (ignored, profile) -> new PolicyDecision("OTHER", profile.getBaseWeights(), "wrong",
+                        context.getDecisionId(), context.getGameState().getVersion()), "POLICY_ID_MISMATCH");
+        fallbackPlan(selected, context, (ignored, profile) -> new PolicyDecision(profile.getPolicyId(), profile.getBaseWeights(), "wrong",
+                        context.getDecisionId() + 1, context.getGameState().getVersion()), "DECISION_ID_MISMATCH");
+        fallbackPlan(selected, context, (ignored, profile) -> new PolicyDecision(profile.getPolicyId(), profile.getBaseWeights(), "wrong",
+                        context.getDecisionId(), context.getGameState().getVersion() + 1), "SOURCE_VERSION_MISMATCH");
+        fallbackPlan(selected, context, (ignored, profile) -> new PolicyDecision(profile.getPolicyId(),
                         new HeuristicWeights(1000, 15, -.45, -.8, -7, -.35, -.25),
-                        "wrong", context.getDecisionId(), context.getGameState().getVersion());
-            }
-        }, "WEIGHTS_OUT_OF_RANGE");
+                        "wrong", context.getDecisionId(), context.getGameState().getVersion()), "WEIGHTS_OUT_OF_RANGE");
     }
 
     private static void fallbackPlan(AIProfile profile, AIContext context, WeightPolicy policy,
@@ -172,15 +143,13 @@ public final class MonsterStrategiesTest {
         final CountDownLatch entered = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
         final long[] seenPlacements = {-1};
-        WeightPolicy policy = new WeightPolicy() {
-            public PolicyDecision decide(AIContext context, AIProfile selected) {
-                entered.countDown();
-                try { release.await(2, TimeUnit.SECONDS); }
-                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-                seenPlacements[0] = context.getObservation().getPlacements();
-                return new PolicyDecision(selected.getPolicyId(), selected.getBaseWeights(),
-                        "next", context.getDecisionId(), context.getGameState().getVersion());
-            }
+        WeightPolicy policy = (context, selected) -> {
+            entered.countDown();
+            try { release.await(2, TimeUnit.SECONDS); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            seenPlacements[0] = context.getObservation().getPlacements();
+            return new PolicyDecision(selected.getPolicyId(), selected.getBaseWeights(),
+                    "next", context.getDecisionId(), context.getGameState().getVersion());
         };
         AIProfile selected = AIProfileCatalog.loadDefault().get("normal_default");
         AIController controller = new AIController(new PolicyDrivenStrategy(selected, policy));
@@ -206,9 +175,7 @@ public final class MonsterStrategiesTest {
     }
 
     private static GameEngine fixedEngine() {
-        return new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        return new GameEngine(() -> PieceType.O);
     }
 
     private static AIProfileCatalog load(String content) {
@@ -217,7 +184,7 @@ public final class MonsterStrategiesTest {
     }
 
     private static void rejectLoad(final String content) {
-        reject(new Runnable() { public void run() { load(content); } });
+        reject(() -> load(content));
     }
 
     private static void reject(Runnable action) {

@@ -36,25 +36,46 @@ public final class TutorialScenePanel extends JPanel {
 
     // All positions share one 1448x1086 coordinate system.
     // The playfield is always centered horizontally in that system.
-    private static final int BACK_X = 1176, BACK_Y = 38, BACK_W = 228, BACK_H = 70;
-    private static final int BOARD_X = 521, BOARD_Y = 250, BOARD_W = 406, BOARD_H = 808;
-    private static final int FRAME_X = 510, FRAME_Y = 239, FRAME_W = 428, FRAME_H = 830;
-    private static final int HOLD_FRAME_X = 312, NEXT_FRAME_X = 960;
+    private static final int BACK_X = 1176;
+    private static final int BACK_Y = 38;
+    private static final int BACK_W = 228;
+    private static final int BACK_H = 70;
+    private static final int BOARD_X = 521;
+    private static final int BOARD_Y = 250;
+    private static final int BOARD_W = 406;
+    private static final int BOARD_H = 808;
+    private static final int FRAME_X = 510;
+    private static final int FRAME_Y = 239;
+    private static final int FRAME_W = 428;
+    private static final int FRAME_H = 830;
+    private static final int HOLD_FRAME_X = 312;
+    private static final int NEXT_FRAME_X = 960;
     private static final int QUEUE_TOP = FRAME_Y;
-    private static final int HOLD_X = 324, HOLD_Y = 299, HOLD_W = 152, HOLD_H = 141;
-    private static final int NEXT_X = 973, NEXT_Y = 299, NEXT_W = 151, NEXT_H = 120;
+    private static final int HOLD_X = 324;
+    private static final int HOLD_Y = 299;
+    private static final int HOLD_W = 152;
+    private static final int HOLD_H = 141;
+    private static final int NEXT_X = 973;
+    private static final int NEXT_Y = 299;
+    private static final int NEXT_W = 151;
+    private static final int NEXT_H = 120;
     private static final int NEXT_GAP = 9;
 
     private final Board board;
     private final MiniPiecePreview hold;
     private final MiniPiecePreview[] next;
-    private final JLabel stepLabel, instruction, timeValue, linesValue, comboValue;
+    private final JLabel stepLabel;
+    private final JLabel instruction;
+    private final JLabel timeValue;
+    private final JLabel linesValue;
+    private final JLabel comboValue;
     private final JButton back = new JButton("돌아가기 [ESC]");
     // The same illustrated play scene serves Tutorial, Sprint and Infinite.
     // These values change artwork and non-gameplay captions, never game state.
     private String displayMode = MODE_TUTORIAL;
     private double uiScale = 1;
-    private int originX, originY;
+    private int originX;
+    private int originY;
 
     public TutorialScenePanel(Board board, MiniPiecePreview hold, MiniPiecePreview[] next,
             JLabel stepLabel, JLabel instruction, JLabel timeValue, JLabel linesValue,
@@ -172,8 +193,9 @@ public final class TutorialScenePanel extends JPanel {
 
     private void paintStaticUI(Graphics2D g) {
         // Each local mode reuses the exact same playfield, HUD, mascot and controls.
-        String logo = MODE_SPRINT.equals(displayMode) ? "sprint_mode_logo.png"
-                : "Infinite".equals(displayMode) ? "infinite_mode_logo.png" : "tutorial_title.png";
+        String logo = "tutorial_title.png";
+        if (MODE_SPRINT.equals(displayMode)) logo = "sprint_mode_logo.png";
+        else if ("Infinite".equals(displayMode)) logo = "infinite_mode_logo.png";
         if (MODE_TUTORIAL.equals(displayMode)) picture(g, logo, 54, 21, 292, 113);
         else picture(g, logo, 43, 1, 410, 146);
 
@@ -186,11 +208,13 @@ public final class TutorialScenePanel extends JPanel {
         picture(g, "icon_book.png", 92, 152, 76, 74);
         final boolean tutorial = MODE_TUTORIAL.equals(displayMode);
         final boolean sprint = MODE_SPRINT.equals(displayMode);
-        String heading = tutorial ? stepLabel.getText() : sprint ? "SPRINT / 40" : "INFINITE";
+        String heading = "INFINITE";
+        if (tutorial) heading = stepLabel.getText();
+        else if (sprint) heading = "SPRINT / 40";
         centeredLabel(g, heading, 283, 196, 25, new Color(0x6A371A));
-        String caption = tutorial ? instruction.getText()
-                : sprint ? "40줄을 지우면 클리어! 현재 " + linesValue.getText() + " / 40줄"
-                : "제한 없이 테트리스를 즐겨보세요.";
+        String caption = "제한 없이 테트리스를 즐겨보세요.";
+        if (tutorial) caption = instruction.getText();
+        else if (sprint) caption = "40줄을 지우면 클리어! 현재 " + linesValue.getText() + " / 40줄";
         if (caption == null) caption = "";
         g.setFont(UniversityPixelTheme.font(23, Font.BOLD));
         while (caption.length() > 1 && g.getFontMetrics().stringWidth(caption) > 849) {

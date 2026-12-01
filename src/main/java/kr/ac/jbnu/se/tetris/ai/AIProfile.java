@@ -22,7 +22,7 @@ public final class AIProfile {
                 || delayMillis < 100 || delayMillis > 10000
                 || maxSearchStates < 1 || maxSearchStates > 10000
                 || budgetMillis < 1 || budgetMillis > 1000
-                || Double.isNaN(maxWeightDeltaRatio) || Double.isInfinite(maxWeightDeltaRatio)
+                || !Double.isFinite(maxWeightDeltaRatio)
                 || maxWeightDeltaRatio < 0 || maxWeightDeltaRatio > 1) {
             throw new IllegalArgumentException("Invalid AI profile");
         }

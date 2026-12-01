@@ -16,11 +16,6 @@ public final class BattleState {
     private final long elapsedMillis;
 
     BattleState(Status status, long version, Map<String, ParticipantState> participants,
-                String winnerId, String reason) {
-        this(status, version, participants, winnerId, reason, 0);
-    }
-
-    BattleState(Status status, long version, Map<String, ParticipantState> participants,
                 String winnerId, String reason, long elapsedMillis) {
         this.status = status;
         this.version = version;

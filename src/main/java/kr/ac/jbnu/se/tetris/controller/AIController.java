@@ -1,11 +1,9 @@
 package kr.ac.jbnu.se.tetris.controller;
 
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ThreadFactory;
 import kr.ac.jbnu.se.tetris.ai.AIPlan;
 import kr.ac.jbnu.se.tetris.ai.AIContext;
 import kr.ac.jbnu.se.tetris.ai.AIStrategy;
@@ -29,12 +27,10 @@ public final class AIController implements AutoCloseable {
     public AIController(AIStrategy strategy) {
         if (strategy == null) throw new IllegalArgumentException("Strategy is required");
         this.strategy = strategy;
-        this.worker = Executors.newSingleThreadExecutor(new ThreadFactory() {
-            public Thread newThread(Runnable task) {
-                Thread thread = new Thread(task, "tetris-ai-planner");
-                thread.setDaemon(true);
-                return thread;
-            }
+        this.worker = Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "tetris-ai-planner");
+            thread.setDaemon(true);
+            return thread;
         });
     }
 
@@ -57,9 +53,7 @@ public final class AIController implements AutoCloseable {
         pendingActor = state.getActorId();
         pendingVersion = state.getVersion();
         pendingDecisionId = context.getDecisionId();
-        pending = worker.submit(new Callable<AIPlan>() {
-            public AIPlan call() { return strategy.plan(context); }
-        });
+        pending = worker.submit(() -> strategy.plan(context));
         return true;
     }
 

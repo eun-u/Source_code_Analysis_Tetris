@@ -14,6 +14,7 @@ import kr.ac.jbnu.se.tetris.core.PieceType;
 
 // Clean, saturated cartoon skin shared by the board, HOLD and NEXT.
 public final class ConcreteBlockSkin {
+    private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(ConcreteBlockSkin.class.getName());
     private static final String ORE_PATH = "/ui/campus-rpg/ore-tile.png";
     private static final BufferedImage ORE_IMAGE = loadOreImage();
     private static final Rectangle ORE_VISIBLE_AREA = findVisibleArea(ORE_IMAGE);
@@ -112,12 +113,12 @@ public final class ConcreteBlockSkin {
     private static BufferedImage loadOreImage() {
         try (InputStream input = ConcreteBlockSkin.class.getResourceAsStream(ORE_PATH)) {
             if (input == null) {
-                System.err.println("Missing item block image: " + ORE_PATH);
+                LOGGER.log(java.util.logging.Level.WARNING, () -> "Missing item block image: " + ORE_PATH);
                 return null;
             }
             return ImageIO.read(input);
         } catch (IOException error) {
-            System.err.println("Cannot load item block image " + ORE_PATH + ": " + error.getMessage());
+            LOGGER.log(java.util.logging.Level.WARNING, () -> "Cannot load item block image " + ORE_PATH + ": " + error.getMessage());
             return null;
         }
     }
@@ -166,7 +167,8 @@ public final class ConcreteBlockSkin {
     private static void paintOreMark(Graphics2D g, int x, int y, int size, boolean ghost) {
         if (size < 8) return;
         int unit = Math.max(1, size / 8);
-        int cx = x + size / 2, cy = y + size / 2;
+        int cx = x + size / 2;
+        int cy = y + size / 2;
         g.setColor(ghost ? new Color(255, 222, 116, 150) : new Color(0x513619));
         g.fillRect(cx - 2 * unit, cy - unit, 4 * unit, 3 * unit);
         g.setColor(ghost ? new Color(255, 232, 142, 210) : new Color(0xFFB82B));

@@ -126,9 +126,7 @@ public final class GameEngineTest {
             accepted(send(engine, GameAction.Type.START, 1), 1, 0,
                     GameEvent.Type.GAME_STARTED, GameEvent.Type.PIECE_SPAWNED);
         }
-        GameEngine throwing = new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { throw new IllegalStateException("broken source"); }
-        });
+        GameEngine throwing = new GameEngine(() -> { throw new IllegalStateException("broken source"); });
         GameState ready = throwing.getState();
         reject(send(throwing, GameAction.Type.START, 0), 0, 0, "broken source");
         sameState(ready, throwing.getState());
@@ -220,7 +218,7 @@ public final class GameEngineTest {
     }
 
     private static PieceGenerator constant(final PieceType type) {
-        return new PieceGenerator() { public PieceType nextPiece() { return type; } };
+        return () -> type;
     }
 
     private static ActionResult send(GameEngine engine, GameAction.Type type, long sequence) {

@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import kr.ac.jbnu.se.tetris.ai.AIContext;
 import kr.ac.jbnu.se.tetris.ai.DifficultyProfile;
 import kr.ac.jbnu.se.tetris.ai.HeuristicWeights;
@@ -123,23 +124,18 @@ public final class MonsterSession implements PlaySession {
         ai = new AIController(strategy);
     }
     @Override public void submit(GameAction.Type action) {
-        if (!closed) {
-            GameState before = getPlayerState();
-            observe(before, action, battle.submit(localParticipantId, action));
-        }
-        if (isFinished()) ai.cancelPending();
+        advancePlayer(action, () -> battle.submit(localParticipantId, action));
     }
     @Override public void tick() {
-        if (!closed) {
-            GameState before = getPlayerState();
-            observe(before, GameAction.Type.GRAVITY_TICK, battle.tick());
-        }
-        if (isFinished()) ai.cancelPending();
+        advancePlayer(GameAction.Type.GRAVITY_TICK, battle::tick);
     }
     public void advance(long elapsedMillis) {
+        advancePlayer(GameAction.Type.GRAVITY_TICK, () -> battle.advance(elapsedMillis));
+    }
+    private void advancePlayer(GameAction.Type action, Supplier<BattleResult> step) {
         if (!closed) {
             GameState before = getPlayerState();
-            observe(before, GameAction.Type.GRAVITY_TICK, battle.advance(elapsedMillis));
+            observe(before, action, step.get());
         }
         if (isFinished()) ai.cancelPending();
     }

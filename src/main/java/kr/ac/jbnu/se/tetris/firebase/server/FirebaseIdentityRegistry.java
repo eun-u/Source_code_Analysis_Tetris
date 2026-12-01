@@ -36,7 +36,7 @@ final class FirebaseIdentityRegistry {
 
     /** 신원 문서와 아이디 예약 문서를 함께 확인하고, 처음 보는 계정이면 둘 다 만든다. */
     private static String bindInTransaction(Transaction tx, DocumentReference identity, DocumentReference name,
-            String uid, String email, String username) throws Exception {
+            String uid, String email, String username) throws InterruptedException, ExecutionException {
         DocumentSnapshot existing = tx.get(identity).get();
         DocumentSnapshot reserved = name == null ? null : tx.get(name).get();
         if (existing.exists()) {

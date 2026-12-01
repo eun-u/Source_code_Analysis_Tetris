@@ -38,11 +38,11 @@ public class LocalGamePanel extends kr.ac.jbnu.se.tetris.ui.seongeun.components.
     private final Timer clock = new Timer(100, event -> refreshClock());
     private final JPanel standardScreen = new JPanel(new BorderLayout(0, 10));
     private final JPanel standardBoardArea = new JPanel(new GridBagLayout());
-    private JPanel standardQueue;
-    private TutorialScenePanel tutorialScreen;
+    private final TutorialScenePanel tutorialScreen;
     private final CardLayout screens = new CardLayout();
     private String mode = "Infinite";
-    private long elapsedMillis, runningSince;
+    private long elapsedMillis;
+    private long runningSince;
 
     public LocalGamePanel() {
         setLayout(screens);
@@ -126,7 +126,7 @@ public class LocalGamePanel extends kr.ac.jbnu.se.tetris.ui.seongeun.components.
 
         side.add(UniversityPixelTheme.label("HOLD  ·  NEXT", 12, Font.BOLD, UniversityPixelTheme.GOLD));
         side.add(Box.createVerticalStrut(6));
-        standardQueue = new JPanel(new GridLayout(2, 2, 6, 6));
+        JPanel standardQueue = new JPanel(new GridLayout(2, 2, 6, 6));
         standardQueue.setOpaque(false);
         standardQueue.setAlignmentX(Component.LEFT_ALIGNMENT);
         standardQueue.setMaximumSize(new Dimension(150, 152));
@@ -170,9 +170,13 @@ public class LocalGamePanel extends kr.ac.jbnu.se.tetris.ui.seongeun.components.
 
     public void startMode(String modeName) {
         mode = modeName;
-        boolean sprint = "Sprint".equals(modeName), tutorial = "Tutorial".equals(modeName);
+        boolean sprint = "Sprint".equals(modeName);
+        boolean tutorial = "Tutorial".equals(modeName);
         modeEyebrow.setText(tutorial ? "CAMPUS GUIDE · TUTORIAL" : "LOCAL MODE");
-        titleLabel.setText(sprint ? "40줄 스프린트" : tutorial ? "튜토리얼" : "무한 모드");
+        String modeTitle = "무한 모드";
+        if (sprint) modeTitle = "40줄 스프린트";
+        else if (tutorial) modeTitle = "튜토리얼";
+        titleLabel.setText(modeTitle);
         linesCaption.setText(sprint ? "LINES / 40" : "LINES");
         sprintBar.setVisible(sprint);
         sprintBar.setValue(0);
@@ -191,7 +195,7 @@ public class LocalGamePanel extends kr.ac.jbnu.se.tetris.ui.seongeun.components.
 
         playerBoard.start();
 
-        SwingUtilities.invokeLater(() -> playerBoard.requestFocusInWindow());
+        SwingUtilities.invokeLater(playerBoard::requestFocusInWindow);
     }
 
     public void setBackAction(ActionListener listener) {

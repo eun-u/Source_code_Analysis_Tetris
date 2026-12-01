@@ -45,6 +45,21 @@ public final class FirebaseMigrationPlanTest {
         JsonObject running = copy(export);
         running.getAsJsonArray("matches").get(0).getAsJsonObject().addProperty("status", "RUNNING");
         rejects(running, "running match");
+        JsonObject missingParticipant = copy(export);
+        missingParticipant.getAsJsonArray("match_participants").remove(1);
+        rejects(missingParticipant, "missing second match participant");
+        JsonObject mismatchedParticipant = copy(export);
+        mismatchedParticipant.getAsJsonArray("match_participants").get(0).getAsJsonObject()
+                .addProperty("user_id", SECOND);
+        rejects(mismatchedParticipant, "participant identity and slot mismatch");
+        JsonObject backwardTime = copy(export);
+        backwardTime.getAsJsonArray("matches").get(0).getAsJsonObject()
+                .addProperty("ended_at", "2024-12-30T23:59:00Z");
+        rejects(backwardTime, "match end before start");
+        JsonObject duplicateMatch = copy(export);
+        duplicateMatch.getAsJsonArray("matches").add(copy(export)
+                .getAsJsonArray("matches").get(0).deepCopy());
+        rejects(duplicateMatch, "duplicate match ID");
         JsonObject duplicateEmail = copy(export);
         duplicateEmail.getAsJsonArray("users").get(1).getAsJsonObject()
                 .addProperty("email", "player_01@players.campus-quest.invalid");

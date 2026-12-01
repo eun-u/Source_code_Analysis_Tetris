@@ -77,9 +77,7 @@ public final class OnlineMatchSessionTest {
         FakeNetworkClient fake = new FakeNetworkClient();
         OnlineMatchSession session = new OnlineMatchSession("session-1", fake);
         final List<SessionUpdate> updates = new ArrayList<SessionUpdate>();
-        Subscription subscription = session.subscribe(new SessionListener() {
-            @Override public void onUpdate(SessionUpdate update) { updates.add(update); }
-        });
+        Subscription subscription = session.subscribe(updates::add);
         check(updates.get(0).getSnapshot().getPhase() == SessionPhase.CONNECTING,
                 "구독 시 초기 상태 전달");
         long earlyInput = session.submit(new PlayerIntent(GameAction.Type.MOVE_LEFT));
@@ -152,40 +150,34 @@ public final class OnlineMatchSessionTest {
         final CountDownLatch callbackEntered = new CountDownLatch(1);
         final CountDownLatch callbackRelease = new CountDownLatch(1);
         final AtomicReference<Throwable> failure = new AtomicReference<Throwable>();
-        fake.subscribe(new kr.ac.jbnu.se.tetris.network.NetworkListener() {
-            @Override public void onUpdate(NetworkUpdate update) {
-                if (update.getType() != NetworkUpdate.Type.ROOM_STATE
-                        || update.getRoomVersion() != 3) return;
-                callbackEntered.countDown();
-                try {
-                    if (!callbackRelease.await(3, TimeUnit.SECONDS)) {
-                        throw new AssertionError("Blocked network callback timed out");
-                    }
-                    session.getSnapshot();
-                } catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
-                    failure.set(error);
+        fake.subscribe(update -> {
+            if (update.getType() != NetworkUpdate.Type.ROOM_STATE
+                    || update.getRoomVersion() != 3) return;
+            callbackEntered.countDown();
+            try {
+                if (!callbackRelease.await(3, TimeUnit.SECONDS)) {
+                    throw new AssertionError("Blocked network callback timed out");
                 }
+                session.getSnapshot();
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                failure.set(error);
             }
         });
         fake.emit(NetworkUpdate.roomState(room(3)));
-        Thread receiver = new Thread(new Runnable() {
-            @Override public void run() {
-                try { fake.drain(); }
-                catch (Throwable error) { failure.set(error); }
-            }
+        Thread receiver = new Thread(() -> {
+            try { fake.drain(); }
+            catch (Throwable error) { failure.set(error); }
         }, "test-network-receiver");
         receiver.setDaemon(true);
         receiver.start();
         try {
             check(callbackEntered.await(2, TimeUnit.SECONDS), "수신 콜백 진입");
-            Thread requester = new Thread(new Runnable() {
-                @Override public void run() {
-                    try {
-                        if (closing) session.close();
-                        else session.submit(new PlayerIntent(GameAction.Type.MOVE_LEFT));
-                    } catch (Throwable error) { failure.set(error); }
-                }
+            Thread requester = new Thread(() -> {
+                try {
+                    if (closing) session.close();
+                    else session.submit(new PlayerIntent(GameAction.Type.MOVE_LEFT));
+                } catch (Throwable error) { failure.set(error); }
             }, "test-session-requester");
             requester.setDaemon(true);
             requester.start();
@@ -212,9 +204,7 @@ public final class OnlineMatchSessionTest {
         FakeNetworkClient fake = new FakeNetworkClient();
         OnlineMatchSession session = new OnlineMatchSession("failed-session", fake);
         final List<SessionUpdate> updates = new ArrayList<SessionUpdate>();
-        session.subscribe(new SessionListener() {
-            @Override public void onUpdate(SessionUpdate update) { updates.add(update); }
-        });
+        session.subscribe(updates::add);
         fake.emit(NetworkUpdate.connected());
         fake.emit(NetworkUpdate.roomState(room(1)));
         fake.emit(NetworkUpdate.matchStarted("room", 2, "old-match", "p"));

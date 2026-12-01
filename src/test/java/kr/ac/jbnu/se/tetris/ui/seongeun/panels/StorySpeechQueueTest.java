@@ -1,6 +1,5 @@
 package kr.ac.jbnu.se.tetris.ui.seongeun.panels;
 
-import java.awt.Component;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import javax.swing.SwingUtilities;

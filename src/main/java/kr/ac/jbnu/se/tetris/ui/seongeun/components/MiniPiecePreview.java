@@ -61,14 +61,19 @@ public final class MiniPiecePreview extends JComponent {
                 return;
             }
             Piece piece = new Piece(type);
-            int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-            int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+            int minX = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int minY = Integer.MAX_VALUE;
+            int maxY = Integer.MIN_VALUE;
             for (int index = 0; index < 4; index++) {
                 minX = Math.min(minX, piece.x(index)); maxX = Math.max(maxX, piece.x(index));
                 minY = Math.min(minY, piece.y(index)); maxY = Math.max(maxY, piece.y(index));
             }
-            int cell = 11, width = (maxX - minX + 1) * cell, height = (maxY - minY + 1) * cell;
-            int left = (getWidth() - width) / 2, top = 22 + (getHeight() - 22 - height) / 2;
+            int cell = 11;
+            int width = (maxX - minX + 1) * cell;
+            int height = (maxY - minY + 1) * cell;
+            int left = (getWidth() - width) / 2;
+            int top = 22 + (getHeight() - 22 - height) / 2;
             for (int index = 0; index < 4; index++) {
                 int x = left + (piece.x(index) - minX) * cell;
                 int y = top + (maxY - piece.y(index)) * cell;
@@ -82,7 +87,8 @@ public final class MiniPiecePreview extends JComponent {
     }
 
     private void paintTutorialPreview(Graphics2D g) {
-        int w = getWidth(), h = getHeight();
+        int w = getWidth();
+        int h = getHeight();
         if (w < 16 || h < 16) return;
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(new Color(0xACDAF2)); g.fillRoundRect(0, 0, w, h, 20, 20);
@@ -98,15 +104,19 @@ public final class MiniPiecePreview extends JComponent {
             return;
         }
         Piece piece = new Piece(type);
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
         for (int i = 0; i < 4; i++) {
             minX = Math.min(minX, piece.x(i)); maxX = Math.max(maxX, piece.x(i));
             minY = Math.min(minY, piece.y(i)); maxY = Math.max(maxY, piece.y(i));
         }
-        int cols = maxX - minX + 1, rows = maxY - minY + 1;
+        int cols = maxX - minX + 1;
+        int rows = maxY - minY + 1;
         int cell = Math.max(7, Math.min(27, Math.min((w - 19) / cols, (h - 19) / rows)));
-        int left = (w - cols * cell) / 2, top = (h - rows * cell) / 2;
+        int left = (w - cols * cell) / 2;
+        int top = (h - rows * cell) / 2;
         Color fill = battlePieceColor(type);
         for (int i = 0; i < 4; i++) {
             int x = left + (piece.x(i) - minX) * cell;
@@ -124,7 +134,8 @@ public final class MiniPiecePreview extends JComponent {
 
     /** PvE-only: inset dark tile with recognizable high-saturation tetromino colors. */
     private void paintBattleHudPreview(Graphics2D g) {
-        int w = getWidth(), h = getHeight();
+        int w = getWidth();
+        int h = getHeight();
         if (w < 16 || h < 16) return;
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
@@ -146,13 +157,16 @@ public final class MiniPiecePreview extends JComponent {
 
         if (type == null) return; // Empty HOLD displays an empty slot, no extra text.
         Piece piece = new Piece(type);
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
         for (int i = 0; i < 4; i++) {
             minX = Math.min(minX, piece.x(i)); maxX = Math.max(maxX, piece.x(i));
             minY = Math.min(minY, piece.y(i)); maxY = Math.max(maxY, piece.y(i));
         }
-        int cols = maxX - minX + 1, rows = maxY - minY + 1;
+        int cols = maxX - minX + 1;
+        int rows = maxY - minY + 1;
         int cell = Math.max(10, Math.min(22, Math.min((w - 22) / cols, (h - 22) / rows)));
         int left = (w - cols * cell) / 2;
         int top = (h - rows * cell) / 2;

@@ -3,9 +3,7 @@ package kr.ac.jbnu.se.tetris.app;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.Properties;
-import java.io.Reader;
 import java.io.Writer;
 
 /** Runnable without external testing libraries: java -ea ... BackgroundSkinSaveTest */

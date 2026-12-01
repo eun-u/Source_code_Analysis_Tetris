@@ -6,16 +6,20 @@ public final class BossPhaseWeightPolicy implements WeightPolicy {
         if (context == null || profile == null) throw new IllegalArgumentException("Context and profile required");
         long hp100 = (long) context.getSelfHp() * 100;
         long maxHp = context.getSelfMaxHp();
-        String phase = hp100 >= 67 * maxHp ? "PREPARE"
-                : hp100 > 33 * maxHp ? "PRESSURE" : "SURVIVE";
         HeuristicWeights b = profile.getBaseWeights();
         double limit = Math.min(.2, profile.getMaxWeightDeltaRatio());
-        HeuristicWeights weights = b;
-        if ("PRESSURE".equals(phase)) {
+        String phase;
+        HeuristicWeights weights;
+        if (hp100 >= 67 * maxHp) {
+            phase = "PREPARE";
+            weights = b;
+        } else if (hp100 > 33 * maxHp) {
+            phase = "PRESSURE";
             weights = new HeuristicWeights(b.getLine() * (1 + limit), b.getFourLineBonus() * (1 + limit),
                     b.getAggregateHeight() * (1 - limit * .75), b.getMaximumHeight() * (1 - limit * .75),
                     b.getHoles(), b.getBumpiness(), b.getWells());
-        } else if ("SURVIVE".equals(phase)) {
+        } else {
+            phase = "SURVIVE";
             weights = new HeuristicWeights(b.getLine() * (1 - limit * .75),
                     b.getFourLineBonus() * (1 - limit * .75),
                     b.getAggregateHeight() * (1 + limit), b.getMaximumHeight() * (1 + limit),

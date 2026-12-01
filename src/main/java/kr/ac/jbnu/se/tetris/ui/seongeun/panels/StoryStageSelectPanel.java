@@ -17,8 +17,6 @@ import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
-import org.checkerframework.checker.units.qual.g;
-
 import kr.ac.jbnu.se.tetris.ai.DifficultyProfile;
 import kr.ac.jbnu.se.tetris.ai.DifficultyProfileCatalog;
 import kr.ac.jbnu.se.tetris.story.*;
@@ -57,8 +55,11 @@ public class StoryStageSelectPanel extends JPanel {
     private final JLabel detailStats = UniversityPixelTheme.label(" ", 12, Font.PLAIN, UniversityPixelTheme.TEXT_SUB);
     private final JLabel detailReward = UniversityPixelTheme.chip("첫 승리 +30 코인", UniversityPixelTheme.GOLD);
     private final JLabel detailState = UniversityPixelTheme.chip("NEXT", UniversityPixelTheme.GOLD);
-    private boolean[] unlocked = new boolean[9], cleared = new boolean[9];
-    private int selected, current, tokenFrom = -1;
+    private final boolean[] unlocked = new boolean[9];
+    private final boolean[] cleared = new boolean[9];
+    private int selected;
+    private int current;
+    private int tokenFrom = -1;
     private long tokenMovedAt;
 
     // 스테이지 카탈로그를 반환한다. 직렬화 이후 캐시가 비어 있으면 다시 불러온다.
@@ -152,7 +153,10 @@ public class StoryStageSelectPanel extends JPanel {
         updateStageBadges(index, monster, boss);
 
         start.setEnabled(unlocked[index]);
-        start.setText(cleared[index] ? "다시 도전" : unlocked[index] ? "도전하기" : "잠김");
+        String action = "잠김";
+        if (cleared[index]) action = "다시 도전";
+        else if (unlocked[index]) action = "도전하기";
+        start.setText(action);
         if (cleared[index]) start.secondary(); else start.primary();
         start.setToolTipText(unlocked[index] ? null : "이전 전투를 이기면 열립니다.");
         map.repaint();
@@ -162,49 +166,39 @@ public class StoryStageSelectPanel extends JPanel {
     private void updateStageBadges(int index, MonsterSpec monster, boolean boss) {
 
         // 몬스터 유형에 따른 보상
-        int reward = boss
-                ? 80
-                : monster.getTier() == MonsterTier.ELITE ? 50 : 30;
+        int reward = 30;
+        if (boss) reward = 80;
+        else if (monster.getTier() == MonsterTier.ELITE) reward = 50;
 
-        // 보상 획득 상태
-        UniversityPixelTheme.setChip(
-                detailReward,
-                cleared[index]
-                        ? "보상 획득 완료"
-                        : "첫 승리 +" + reward + " 코인",
-                cleared[index]
-                        ? UniversityPixelTheme.PANEL_LIGHT
-                        : UniversityPixelTheme.GOLD
-        );
+        boolean completed = cleared[index];
+        UniversityPixelTheme.setChip(detailReward,
+                completed ? "보상 획득 완료" : "첫 승리 +" + reward + " 코인",
+                completed ? UniversityPixelTheme.PANEL_LIGHT : UniversityPixelTheme.GOLD);
 
-        // 현재 진행 가능한 다음 스테이지 확인
-        boolean next = index == current
-                && unlocked[index]
-                && !cleared[index];
-
-        // 스테이지 진행 상태
-        UniversityPixelTheme.setChip(
-                detailState,
-                cleared[index]
-                        ? "CLEAR"
-                        : next
-                            ? "NEXT"
-                            : unlocked[index]
-                                ? "도전 가능"
-                                : "잠김",
-                cleared[index]
-                        ? UniversityPixelTheme.MINT
-                        : next
-                            ? UniversityPixelTheme.GOLD
-                            : UniversityPixelTheme.PANEL_LIGHT
-        );
+        String state;
+        Color stateColor;
+        if (completed) {
+            state = "CLEAR";
+            stateColor = UniversityPixelTheme.MINT;
+        } else if (index == current && unlocked[index]) {
+            state = "NEXT";
+            stateColor = UniversityPixelTheme.GOLD;
+        } else {
+            state = unlocked[index] ? "도전 가능" : "잠김";
+            stateColor = UniversityPixelTheme.PANEL_LIGHT;
+        }
+        UniversityPixelTheme.setChip(detailState, state, stateColor);
     }
         private static String tierName(MonsterTier tier) {
-        return tier == MonsterTier.NORMAL ? "일반" : tier == MonsterTier.ELITE ? "엘리트" : "BOSS";
+        if (tier == MonsterTier.NORMAL) return "일반";
+        if (tier == MonsterTier.ELITE) return "엘리트";
+        return "BOSS";
     }
 
     public void updateProgress(CampaignProgress progress, StageCatalog stages) {
-        int count = 0, next = -1, index = 0;
+        int count = 0;
+        int next = -1;
+        int index = 0;
         for (Stage stage : stages.getStages()) for (MonsterSpec monster : stage.getEncounters()) {
             if (index >= unlocked.length) break;
             unlocked[index] = progress.isEncounterUnlocked(stage.getId(), monster.getId());
@@ -243,14 +237,14 @@ public class StoryStageSelectPanel extends JPanel {
     }
 
     public void setBackAction(ActionListener listener) { back.addActionListener(listener); }
-    public void setStageAction(int stageIndex, String encounterId, ActionListener listener) {
+    public void setStageAction(String encounterId, ActionListener listener) {
         List<ActionListener> registered = listeners.get(encounterId);
         if (registered == null) { registered = new ArrayList<ActionListener>(); listeners.put(encounterId, registered); }
         registered.add(listener);
     }
     public void setStageAction(int stageIndex, MonsterTier tier, ActionListener listener) {
         for (MonsterSpec monster : getCatalog().getStages().get(stageIndex).getEncounters())
-            if (monster.getTier() == tier) { setStageAction(stageIndex, monster.getId(), listener); return; }
+            if (monster.getTier() == tier) { setStageAction(monster.getId(), listener); return; }
     }
     public void setStage1NormalAction(ActionListener l) { setStageAction(0, MonsterTier.NORMAL, l); }
     public void setStage1EliteAction(ActionListener l) { setStageAction(0, MonsterTier.ELITE, l); }
@@ -308,7 +302,8 @@ public class StoryStageSelectPanel extends JPanel {
         private int radius() { return Math.max(18, Math.min(getWidth() / 24, getHeight() / 8)); }
 
         private Point node(int index) {
-            int w = getWidth(), h = getHeight();
+            int w = getWidth();
+            int h = getHeight();
             return new Point(Math.round(NODES[index][0] * w), Math.round(28 + NODES[index][1] * (h - 56)));
         }
 
@@ -326,9 +321,10 @@ public class StoryStageSelectPanel extends JPanel {
             try {
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                int w = getWidth(), h = getHeight();
+                int w = getWidth();
+                int h = getHeight();
                 long now = System.currentTimeMillis();
-                paintRegions(g, w, h, now);
+                paintRegions(g, w, h);
                 paintRoad(g);
                 for (int i = 0; i < monsters.size(); i++) paintNode(g, i, now);
                 paintToken(g, now);
@@ -338,14 +334,15 @@ public class StoryStageSelectPanel extends JPanel {
             } finally { g.dispose(); }
         }
 
-        private void paintRegions(Graphics2D g, int w, int h, long now) {
+        private void paintRegions(Graphics2D g, int w, int h) {
             Color[][] skies = {
                 { new Color(0xCED2CD), new Color(0xAEB9B4) },
                 { new Color(0xC5CBD0), new Color(0xA7B4BA) },
                 { new Color(0xD1D0C7), new Color(0xB6BDB6) }
             };
             for (int region = 0; region < 3; region++) {
-                int x0 = region * w / 3, x1 = (region + 1) * w / 3;
+                int x0 = region * w / 3;
+                int x1 = (region + 1) * w / 3;
                 g.setPaint(new GradientPaint(0, 0, skies[region][0], 0, h, skies[region][1]));
                 g.fillRect(x0, 0, x1 - x0, h);
                 // Story map winter chapter backgrounds: same scene assets as story battle.
@@ -383,11 +380,9 @@ public class StoryStageSelectPanel extends JPanel {
 
             if (backgroundSkin == BackgroundSkin.WINTER) {
 
-                String sceneId = region == 0
-                        ? "university"
-                        : region == 1
-                            ? "graduation"
-                            : "employment";
+                String sceneId = "employment";
+                if (region == 0) sceneId = "university";
+                else if (region == 1) sceneId = "graduation";
 
                 scene = BackgroundSkinAssets.image(
                         BackgroundSkin.WINTER,
@@ -406,7 +401,8 @@ public class StoryStageSelectPanel extends JPanel {
             Stroke prior = g.getStroke();
             for (int pass = 0; pass < 2; pass++) {
                 for (int i = 0; i + 1 < monsters.size(); i++) {
-                    Point a = node(i), b = node(i + 1);
+                    Point a = node(i);
+                    Point b = node(i + 1);
                     if (pass == 0) {
                         g.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                         g.setColor(new Color(255, 253, 240, 215));
@@ -438,7 +434,8 @@ public class StoryStageSelectPanel extends JPanel {
             Point p = node(index);
             boolean boss = monsters.get(index).getTier() == MonsterTier.BOSS;
             int r = radius() + (boss ? 6 : 0);
-            boolean isSelected = index == selected, isHover = index == hover;
+            boolean isSelected = index == selected;
+            boolean isHover = index == hover;
             boolean isNext = index == current && unlocked[index] && !cleared[index];
             if (isNext) {
                 int pulse = (int) ((now % 1000) / 1000f * 18);
@@ -448,11 +445,15 @@ public class StoryStageSelectPanel extends JPanel {
                 g.setStroke(new BasicStroke(1f));
             }
             int lift = isSelected ? (int) Math.round(Math.abs(Math.sin(now / 260.0)) * 4) : 0;
-            int x = p.x - r, y = p.y - r - lift, size = r * 2;
+            int x = p.x - r;
+            int y = p.y - r - lift;
+            int size = r * 2;
             g.setColor(new Color(57, 73, 78, 83));
             g.fillOval(x + 4, y + 5 + lift, size, size);
-            Color frame = isSelected ? UniversityPixelTheme.GOLD : cleared[index] ? UniversityPixelTheme.MINT
-                    : boss ? UniversityPixelTheme.CORAL : UniversityPixelTheme.LINE;
+            Color frame = UniversityPixelTheme.LINE;
+            if (isSelected) frame = UniversityPixelTheme.GOLD;
+            else if (cleared[index]) frame = UniversityPixelTheme.MINT;
+            else if (boss) frame = UniversityPixelTheme.CORAL;
             g.setColor(frame);
             g.fillOval(x - 3, y - 3, size + 6, size + 6);
             g.setColor(isHover ? UniversityPixelTheme.LINE : UniversityPixelTheme.PANEL);
@@ -463,7 +464,8 @@ public class StoryStageSelectPanel extends JPanel {
                 g.setColor(new Color(225, 226, 217, 181));
                 g.fillOval(x, y, size, size);
                 // 자물쇠.
-                int lx = p.x - 8, ly = p.y - 2 - lift;
+                int lx = p.x - 8;
+                int ly = p.y - 2 - lift;
                 g.setColor(UniversityPixelTheme.TEXT_SUB);
                 g.fillRect(lx, ly, 16, 12);
                 g.drawRect(lx + 3, ly - 8, 9, 9);
@@ -517,13 +519,10 @@ public class StoryStageSelectPanel extends JPanel {
             g.setColor(new Color(241, 239, 230, 240));
             g.fillRoundRect(p.x - lw / 2, y + size + 6, lw, 23, 12, 12);
 
-            g.setColor(
-                    boss
-                            ? UniversityPixelTheme.CORAL
-                            : isSelected
-                                ? UniversityPixelTheme.GOLD
-                                : UniversityPixelTheme.TEXT
-            );
+            Color labelColor = UniversityPixelTheme.TEXT;
+            if (boss) labelColor = UniversityPixelTheme.CORAL;
+            else if (isSelected) labelColor = UniversityPixelTheme.GOLD;
+            g.setColor(labelColor);
 
             g.drawString(label, p.x - lw / 2 + 5, y + size + 22);
 
@@ -559,14 +558,18 @@ public class StoryStageSelectPanel extends JPanel {
             int a = Math.max(0, Math.min(monsters.size() - 1, (int) Math.floor(position)));
             int b = Math.min(monsters.size() - 1, a + 1);
             float local = position - a;
-            Point pa = node(a), pb = node(b);
-            int x = Math.round(pa.x + (pb.x - pa.x) * local), y = Math.round(pa.y + (pb.y - pa.y) * local);
+            Point pa = node(a);
+            Point pb = node(b);
+            int x = Math.round(pa.x + (pb.x - pa.x) * local);
+            int y = Math.round(pa.y + (pb.y - pa.y) * local);
             if (t >= 1f) tokenFrom = current;
             int r = radius();
-            int tw = Math.max(26, r * 9 / 10), th = tw * 7 / 6;
+            int tw = Math.max(26, r * 9 / 10);
+            int th = tw * 7 / 6;
             boolean walking = t < 1f;
             int hop = (int) Math.round(Math.abs(Math.sin(now / (walking ? 90.0 : 300.0))) * (walking ? 6 : 3));
-            int tx = Math.max(4, x - r - tw / 2), ty = y + r - th + 10 - hop;
+            int tx = Math.max(4, x - r - tw / 2);
+            int ty = y + r - th + 10 - hop;
             g.setColor(new Color(0, 0, 0, 120));
             g.fillOval(tx + 2, y + r - 4, tw - 4, 8);
             g.setColor(UniversityPixelTheme.MINT);

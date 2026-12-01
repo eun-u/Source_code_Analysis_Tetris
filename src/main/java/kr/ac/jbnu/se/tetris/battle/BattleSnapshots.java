@@ -33,19 +33,14 @@ public final class BattleSnapshots {
             long feverRemainingMillis, long timeWarpRemainingMillis,
             int pendingGarbageLines, long garbageWaitRemainingMillis, int gravityMillis,
             int maxCombo, int totalDamage) {
-        if (id == null || id.trim().isEmpty() || id.length() > 128 || name == null
-                || name.trim().isEmpty() || name.length() > 128 || maxHp <= 0 || hp < 0 || hp > maxHp
-                || state == null || !id.equals(state.getActorId())
-                || ((hp == 0 || state.getStatus() == GameState.Status.GAME_OVER) && !eliminated)
-                || characterId == null || characterId.trim().isEmpty() || itemSlots < 1
-                || items == null || items.size() > itemSlots || itemCharges == null
-                || itemCharges.size() != items.size() || fever < 0 || fever > 100
-                || feverRemainingMillis < 0 || timeWarpRemainingMillis < 0
-                || pendingGarbageLines < 0 || garbageWaitRemainingMillis < 0
-                || gravityMillis < 1 || maxCombo < 0 || totalDamage < 0) {
+        if (invalidParticipantIdentity(id, name, hp, maxHp, state, eliminated)
+                || invalidParticipantInventory(characterId, itemSlots, items, itemCharges, fever)
+                || invalidParticipantTiming(feverRemainingMillis, timeWarpRemainingMillis,
+                        pendingGarbageLines, garbageWaitRemainingMillis,
+                        gravityMillis, maxCombo, totalDamage)) {
             throw new IllegalArgumentException("Invalid participant snapshot");
         }
-        for (String item : items) if (item == null || item.trim().isEmpty()) {
+        for (String item : items) if (blank(item)) {
             throw new IllegalArgumentException("Invalid item snapshot");
         }
         for (Integer charges : itemCharges) if (charges == null || charges < 1 || charges > 2) {
@@ -54,6 +49,29 @@ public final class BattleSnapshots {
         return new ParticipantState(id, name, hp, maxHp, CoreSnapshots.copyOf(state), eliminated,
                 characterId, itemSlots, items, itemCharges, fever, feverRemainingMillis, timeWarpRemainingMillis,
                 pendingGarbageLines, garbageWaitRemainingMillis, gravityMillis, maxCombo, totalDamage);
+    }
+
+    private static boolean invalidParticipantIdentity(String id, String name, int hp, int maxHp,
+            GameState state, boolean eliminated) {
+        return blank(id) || id.length() > 128 || blank(name) || name.length() > 128
+                || maxHp <= 0 || hp < 0 || hp > maxHp
+                || state == null || !id.equals(state.getActorId())
+                || ((hp == 0 || state.getStatus() == GameState.Status.GAME_OVER) && !eliminated);
+    }
+
+    private static boolean invalidParticipantInventory(String characterId, int itemSlots,
+            List<String> items, List<Integer> itemCharges, int fever) {
+        return blank(characterId) || itemSlots < 1 || items == null || items.size() > itemSlots
+                || itemCharges == null || itemCharges.size() != items.size()
+                || fever < 0 || fever > 100;
+    }
+
+    private static boolean invalidParticipantTiming(long feverRemainingMillis,
+            long timeWarpRemainingMillis, int pendingGarbageLines, long garbageWaitRemainingMillis,
+            int gravityMillis, int maxCombo, int totalDamage) {
+        return feverRemainingMillis < 0 || timeWarpRemainingMillis < 0
+                || pendingGarbageLines < 0 || garbageWaitRemainingMillis < 0
+                || gravityMillis < 1 || maxCombo < 0 || totalDamage < 0;
     }
 
     public static BattleState battle(BattleState.Status status, long version,
@@ -80,21 +98,31 @@ public final class BattleSnapshots {
                     p.getGarbageWaitRemainingMillis(), p.getGravityMillis(), p.getMaxCombo(),
                     p.getTotalDamage()));
         }
+        validateBattleResult(status, winnerId, reason, copied);
+        return new BattleState(status, version, copied, winnerId, reason, elapsedMillis);
+    }
+
+    private static void validateBattleResult(BattleState.Status status, String winnerId,
+            String reason, Map<String, ParticipantState> participants) {
         if (status != BattleState.Status.FINISHED && (winnerId != null || reason != null)) {
             throw new IllegalArgumentException("Unfinished battle cannot have a result");
         }
-        if (status == BattleState.Status.FINISHED && (reason == null || reason.trim().isEmpty())) {
+        if (status == BattleState.Status.FINISHED && blank(reason)) {
             throw new IllegalArgumentException("Finished battle needs a reason");
         }
-        if (winnerId != null && (!copied.containsKey(winnerId) || copied.get(winnerId).isEliminated())) {
+        if (winnerId != null && (!participants.containsKey(winnerId)
+                || participants.get(winnerId).isEliminated())) {
             throw new IllegalArgumentException("Invalid winner");
         }
-        return new BattleState(status, version, copied, winnerId, reason, elapsedMillis);
     }
 
     public static BattleState copyOf(BattleState state) {
         if (state == null) throw new IllegalArgumentException("Battle state is required");
         return battle(state.getStatus(), state.getVersion(), state.getParticipants(),
                 state.getWinnerId(), state.getReason(), state.getElapsedMillis());
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 }

@@ -51,26 +51,14 @@ public final class GameEvent {
 
     GameEvent(Type type, long eventId, long stateVersion, long tick, String actorId,
               Piece piece, int x, int y, int lineCount, String reason) {
-        this(type, eventId, stateVersion, tick, actorId, piece, x, y, lineCount, reason, -1, false);
-    }
-
-    GameEvent(Type type, long eventId, long stateVersion, long tick, String actorId,
-              Piece piece, int x, int y, int lineCount, String reason, int combo, boolean tSpin) {
-        this(type, eventId, stateVersion, tick, actorId, piece, x, y, lineCount, reason, combo, tSpin, false);
+        this(type, eventId, stateVersion, tick, actorId, piece, x, y, lineCount, reason, -1, false, false);
     }
 
     GameEvent(Type type, long eventId, long stateVersion, long tick, String actorId,
               Piece piece, int x, int y, int lineCount, String reason, int combo, boolean tSpin,
               boolean perfectClear) {
         this(type, eventId, stateVersion, tick, actorId, piece, x, y, lineCount,
-                reason, combo, tSpin, perfectClear, Collections.<String>emptyList());
-    }
-
-    GameEvent(Type type, long eventId, long stateVersion, long tick, String actorId,
-              Piece piece, int x, int y, int lineCount, String reason, int combo, boolean tSpin,
-              boolean perfectClear, List<String> collectedItems) {
-        this(type, eventId, stateVersion, tick, actorId, piece, x, y, lineCount, reason,
-                combo, tSpin, perfectClear, collectedItems, Collections.<ItemExtraction>emptyList());
+                reason, combo, tSpin, perfectClear, Collections.<String>emptyList(), Collections.<ItemExtraction>emptyList());
     }
 
     GameEvent(Type type, long eventId, long stateVersion, long tick, String actorId,
@@ -112,8 +100,6 @@ public final class GameEvent {
                 if (piece == null) throw new IllegalArgumentException(type + " requires a piece");
                 break;
             case LINE_CLEAR:
-                if (lineCount <= 0) throw new IllegalArgumentException("LINE_CLEAR requires a line count");
-                break;
             case GARBAGE_QUEUED:
             case GARBAGE_RECEIVED:
                 if (lineCount <= 0) throw new IllegalArgumentException(type + " requires a line count");

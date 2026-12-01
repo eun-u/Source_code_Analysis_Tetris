@@ -15,11 +15,14 @@ public final class DifficultyProfileCatalog {
 
     private DifficultyProfileCatalog() { }
 
-    /** 과거 숫자 단계 조회 API. 실제 AI는 maxSearchStates/budgetMillis를 사용한다. */
+    /**
+     * @deprecated 실제 AI는 {@link #level(int)}의 maxSearchStates/budgetMillis를 사용한다.
+     */
     @Deprecated
     public static int getAiTier(int level) {
         int states = encounterAt(level).getDifficulty().getMaxSearchStates();
-        return states <= 150 ? 1 : states <= 400 ? 2 : 3;
+        if (states <= 150) return 1;
+        return states <= 400 ? 2 : 3;
     }
 
     public static MonsterTier getPattern(int level) { return encounterAt(level).getTier(); }
@@ -61,8 +64,8 @@ public final class DifficultyProfileCatalog {
     }
 
     private static DifficultyProfile.SpecialPattern special(MonsterTier tier) {
-        return tier == MonsterTier.NORMAL ? DifficultyProfile.SpecialPattern.FIXED
-                : tier == MonsterTier.ELITE ? DifficultyProfile.SpecialPattern.ADAPTIVE
+        if (tier == MonsterTier.NORMAL) return DifficultyProfile.SpecialPattern.FIXED;
+        return tier == MonsterTier.ELITE ? DifficultyProfile.SpecialPattern.ADAPTIVE
                 : DifficultyProfile.SpecialPattern.BOSS_PHASE;
     }
 }

@@ -61,7 +61,8 @@ public final class OreFlightLayer extends JComponent {
 
     private static void paintFlight(Graphics2D g, Flight flight, long age) {
         if (age < 0 || age > DURATION) return;
-        int sx = flight.source.x, sy = flight.source.y;
+        int sx = flight.source.x;
+        int sy = flight.source.y;
         if (age < 220) {
             paintLaunchEffect(g, sx, sy, age);
         }
@@ -181,8 +182,10 @@ public final class OreFlightLayer extends JComponent {
     }
 
     private static final class Flight {
-        final Point source, target;
-        final int targetWidth, targetHeight;
+        final Point source;
+        final Point target;
+        final int targetWidth;
+        final int targetHeight;
         final long started;
         Flight(Point source, Point target, int targetWidth, int targetHeight, long started) {
             this.source = source; this.target = target;
