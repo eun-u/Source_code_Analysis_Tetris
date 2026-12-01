@@ -131,7 +131,13 @@ public class Board extends JPanel {
     public void showAttack() { attackAt = System.currentTimeMillis(); animate(); }
     /** 피격을 테트리스 보드에서도 즉시 알아차릴 수 있도록 짧게 반응한다. */
     public void showHit() { hitAt = System.currentTimeMillis(); animate(); }
-    private void animate() { if (isShowing()) effects.start(); repaint(); }
+    /** 화면에 보일 때만 이펙트 타이머를 돌리고, 다시 그리기는 항상 요청한다. */
+    private void animate() {
+        if (isShowing()) {
+            effects.start();
+        }
+        repaint();
+    }
     public void setInputHandlers(Consumer<GameAction.Type> input, Runnable pause) {
         inputHandler = input;
         pauseHandler = pause;

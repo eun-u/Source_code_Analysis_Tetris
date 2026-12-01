@@ -98,5 +98,10 @@ public class WaitingRoomPanel extends ScenePanel {
         for(JLabel l:new JLabel[]{user,character,status}){l.setAlignmentX(Component.CENTER_ALIGNMENT);info.add(l);info.add(Box.createVerticalStrut(5));}
         card.add(info,BorderLayout.SOUTH);return card;
     }
-    private static String shortName(String name){if(name==null)return "";return name.length()>14?name.substring(0,8)+"…":name;}
+    private static String shortName(String name) {
+        if (name == null) {
+            return "";
+        }
+        return name.length() > 14 ? name.substring(0, 8) + "…" : name;
+    }
 }
