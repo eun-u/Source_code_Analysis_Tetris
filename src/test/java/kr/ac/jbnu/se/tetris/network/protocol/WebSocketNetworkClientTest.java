@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.network;
+package kr.ac.jbnu.se.tetris.network.protocol;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -16,8 +16,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
-import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
-import kr.ac.jbnu.se.tetris.network.protocol.WireRequest;
+import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
+import kr.ac.jbnu.se.tetris.network.NetworkSubscription;
+import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
+import kr.ac.jbnu.se.tetris.network.RoomCommand;
+import kr.ac.jbnu.se.tetris.network.RoomState;
 
 /** 로컬 WebSocket 서버와 실제 마스킹·프레임·요청 및 결과 통지를 왕복 검증한다. */
 public final class WebSocketNetworkClientTest {

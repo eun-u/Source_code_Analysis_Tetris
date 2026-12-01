@@ -14,7 +14,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
 import kr.ac.jbnu.se.tetris.firebase.FirebaseConfig;
-import kr.ac.jbnu.se.tetris.network.RankedOnlineConfig;
+import kr.ac.jbnu.se.tetris.ranking.RankedOnlineConfig;
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 
 /** Exercises the real desktop REST flow against a bounded local Identity Toolkit fixture. */

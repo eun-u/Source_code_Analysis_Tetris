@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.SwingWorker;
 import kr.ac.jbnu.se.tetris.auth.AuthSession;
-import kr.ac.jbnu.se.tetris.network.RankedOnlineConfig;
+import kr.ac.jbnu.se.tetris.ranking.RankedOnlineConfig;
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.LeaderboardPanel;
 

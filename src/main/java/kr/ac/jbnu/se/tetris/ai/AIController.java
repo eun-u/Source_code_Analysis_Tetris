@@ -1,13 +1,9 @@
-package kr.ac.jbnu.se.tetris.controller;
+package kr.ac.jbnu.se.tetris.ai;
 
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import kr.ac.jbnu.se.tetris.ai.AIPlan;
-import kr.ac.jbnu.se.tetris.ai.AIContext;
-import kr.ac.jbnu.se.tetris.ai.AIStrategy;
-import kr.ac.jbnu.se.tetris.ai.PlayerProfile;
 import kr.ac.jbnu.se.tetris.core.GameState;
 
 /** 단일 데몬 작업자에서 AI 결정을 계산하고 호출자가 게임 스레드에서 채택한 명령을 실행

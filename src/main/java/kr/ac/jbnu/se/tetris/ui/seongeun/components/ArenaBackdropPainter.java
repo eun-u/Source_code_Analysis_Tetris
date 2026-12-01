@@ -23,10 +23,10 @@ final class ArenaBackdropPainter {
         @Override protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> eldest) { return size() > 12; }
     };
     private final String chapter;
-    private final kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin;
+    private final kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin;
     private final boolean online;
 
-    ArenaBackdropPainter(String chapter, kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin, boolean online) {
+    ArenaBackdropPainter(String chapter, kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin, boolean online) {
         this.chapter = chapter;
         this.backgroundSkin = backgroundSkin;
         this.online = online;

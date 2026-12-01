@@ -10,7 +10,7 @@ import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import kr.ac.jbnu.se.tetris.character.*;
-import kr.ac.jbnu.se.tetris.app.BackgroundSkin;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.BackgroundSkinAssets;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelButton;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.CampusBackButton;

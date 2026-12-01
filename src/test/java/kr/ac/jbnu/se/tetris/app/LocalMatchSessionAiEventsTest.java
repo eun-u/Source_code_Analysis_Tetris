@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.app.session;
+package kr.ac.jbnu.se.tetris.app;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,9 +9,9 @@ import kr.ac.jbnu.se.tetris.ai.AIPlan;
 import kr.ac.jbnu.se.tetris.ai.AIStrategy;
 import kr.ac.jbnu.se.tetris.ai.PlacementLog;
 import kr.ac.jbnu.se.tetris.ai.PlayerProfile;
-import kr.ac.jbnu.se.tetris.app.MonsterSession;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.core.GameAction;
+import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
 
 /** A completed AI plan must publish every command's events with its final battle state. */
 public final class LocalMatchSessionAiEventsTest {

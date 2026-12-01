@@ -16,7 +16,7 @@ import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RequestOutcome;
 import kr.ac.jbnu.se.tetris.network.RoomCommand;
 import kr.ac.jbnu.se.tetris.network.RoomState;
-import kr.ac.jbnu.se.tetris.network.WebSocketNetworkClient;
+import kr.ac.jbnu.se.tetris.network.protocol.WebSocketNetworkClient;
 import kr.ac.jbnu.se.tetris.ui.ScreenRouter;
 import kr.ac.jbnu.se.tetris.ui.seongeun.model.PlayerData;
 import kr.ac.jbnu.se.tetris.ui.seongeun.model.RoomData;

@@ -8,7 +8,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import kr.ac.jbnu.se.tetris.story.MonsterTier;
-import kr.ac.jbnu.se.tetris.app.BackgroundSkin;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.BackgroundSkinAssets;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelArena;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.BattlePanel;

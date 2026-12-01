@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.network;
+package kr.ac.jbnu.se.tetris.network.protocol;
 
 import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.ByteBufUtil;
@@ -42,8 +42,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.net.ssl.SSLParameters;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
-import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
-import kr.ac.jbnu.se.tetris.network.protocol.WireRequest;
+import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
+import kr.ac.jbnu.se.tetris.network.NetworkClient;
+import kr.ac.jbnu.se.tetris.network.NetworkListener;
+import kr.ac.jbnu.se.tetris.network.NetworkSubscription;
+import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
+import kr.ac.jbnu.se.tetris.network.RoomCommand;
+import kr.ac.jbnu.se.tetris.network.RoomState;
 
 /** The same game protocol over authenticated WebSocket text messages. */
 public final class WebSocketNetworkClient implements NetworkClient {

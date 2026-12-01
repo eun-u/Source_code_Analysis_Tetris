@@ -2,7 +2,6 @@ package kr.ac.jbnu.se.tetris.app;
 
 import java.util.Collections;
 import java.util.List;
-import kr.ac.jbnu.se.tetris.app.session.LocalMatchSession;
 import kr.ac.jbnu.se.tetris.app.session.SessionSnapshot;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.battle.BattleState;

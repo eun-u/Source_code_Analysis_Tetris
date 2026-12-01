@@ -23,7 +23,7 @@ import kr.ac.jbnu.se.tetris.battle.BattleResult;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 import kr.ac.jbnu.se.tetris.battle.ParticipantSpec;
 import kr.ac.jbnu.se.tetris.battle.ParticipantState;
-import kr.ac.jbnu.se.tetris.controller.AIController;
+import kr.ac.jbnu.se.tetris.ai.AIController;
 import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameState;
 import kr.ac.jbnu.se.tetris.core.GameEvent;

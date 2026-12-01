@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 /** 단일 PC 로컬 진행, 재화, 캐릭터를 원자적으로 저장한다. */
 public final class PlayerSaveStore {

@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.network;
+package kr.ac.jbnu.se.tetris.ranking;
 
 import java.io.InputStream;
 import java.util.Properties;

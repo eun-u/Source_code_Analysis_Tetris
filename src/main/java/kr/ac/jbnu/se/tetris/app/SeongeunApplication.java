@@ -35,7 +35,6 @@ import javax.swing.WindowConstants;
 import kr.ac.jbnu.se.tetris.ai.DifficultyProfileCatalog;
 import kr.ac.jbnu.se.tetris.character.CharacterCatalog;
 import kr.ac.jbnu.se.tetris.character.CharacterSpec;
-import kr.ac.jbnu.se.tetris.app.session.LocalMatchSession;
 import kr.ac.jbnu.se.tetris.app.session.CommandOutcome;
 import kr.ac.jbnu.se.tetris.app.session.MatchSession;
 import kr.ac.jbnu.se.tetris.app.session.OnlineMatchSession;
@@ -52,8 +51,8 @@ import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RequestOutcome;
 import kr.ac.jbnu.se.tetris.network.RoomState;
 import kr.ac.jbnu.se.tetris.network.NetworkClient;
-import kr.ac.jbnu.se.tetris.network.WebSocketNetworkClient;
-import kr.ac.jbnu.se.tetris.network.RankedOnlineConfig;
+import kr.ac.jbnu.se.tetris.network.protocol.WebSocketNetworkClient;
+import kr.ac.jbnu.se.tetris.ranking.RankedOnlineConfig;
 import kr.ac.jbnu.se.tetris.auth.AuthSession;
 import kr.ac.jbnu.se.tetris.auth.AuthService;
 import kr.ac.jbnu.se.tetris.audio.AudioService;
@@ -79,6 +78,7 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.panels.RoomListPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.SignUpPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.StoryStageSelectPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.WaitingRoomPanel;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 /** 성은 원본 화면과 이동 버튼에 현재 게임 세션을 붙이는 실행 조립부. */
 public final class SeongeunApplication implements AutoCloseable {

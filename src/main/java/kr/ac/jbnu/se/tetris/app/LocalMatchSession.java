@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.app.session;
+package kr.ac.jbnu.se.tetris.app;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -6,12 +6,20 @@ import java.util.List;
 import java.util.function.LongSupplier;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import kr.ac.jbnu.se.tetris.app.MonsterSession;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.battle.BattleResult;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.ui.ScreenRouter;
+import kr.ac.jbnu.se.tetris.app.session.CommandOutcome;
+import kr.ac.jbnu.se.tetris.app.session.MatchSession;
+import kr.ac.jbnu.se.tetris.app.session.SessionCapabilities;
+import kr.ac.jbnu.se.tetris.app.session.SessionListener;
+import kr.ac.jbnu.se.tetris.app.session.SessionMode;
+import kr.ac.jbnu.se.tetris.app.session.SessionPhase;
+import kr.ac.jbnu.se.tetris.app.session.SessionSnapshot;
+import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
+import kr.ac.jbnu.se.tetris.app.session.Subscription;
 
 /** 로컬 전투의 시계·AI 실행을 소유하는 EDT 전용 대전 어댑터 */
 public final class LocalMatchSession implements MatchSession {

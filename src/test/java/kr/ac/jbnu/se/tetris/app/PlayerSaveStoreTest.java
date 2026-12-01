@@ -6,6 +6,7 @@ import java.nio.file.*;
 import java.util.*;
 import javax.swing.SwingUtilities;
 import kr.ac.jbnu.se.tetris.story.*;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 /** 저장 재진입과 중복 보상, 손상 세이브 거절을 확인한다. */
 public final class PlayerSaveStoreTest {

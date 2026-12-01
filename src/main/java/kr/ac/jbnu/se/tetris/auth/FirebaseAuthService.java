@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.Locale;
 import kr.ac.jbnu.se.tetris.firebase.FirebaseConfig;
-import kr.ac.jbnu.se.tetris.firebase.FirebaseHttp;
 
 /** Firebase Identity Toolkit client for the Java 8 desktop. No Admin credentials belong here. */
 public final class FirebaseAuthService implements AuthService {

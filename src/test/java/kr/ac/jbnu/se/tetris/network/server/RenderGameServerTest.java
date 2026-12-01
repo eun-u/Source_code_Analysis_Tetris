@@ -29,7 +29,7 @@ import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RoomCommand;
-import kr.ac.jbnu.se.tetris.network.WebSocketNetworkClient;
+import kr.ac.jbnu.se.tetris.network.protocol.WebSocketNetworkClient;
 import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
 import kr.ac.jbnu.se.tetris.network.protocol.WireRequest;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;

@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.network;
+package kr.ac.jbnu.se.tetris.ranking;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,8 +15,8 @@ import kr.ac.jbnu.se.tetris.auth.AuthService;
 import kr.ac.jbnu.se.tetris.auth.FirebaseAuthService;
 import kr.ac.jbnu.se.tetris.auth.SupabaseAuthService;
 import kr.ac.jbnu.se.tetris.firebase.FirebaseConfig;
-import kr.ac.jbnu.se.tetris.ranking.LeaderboardService;
 import kr.ac.jbnu.se.tetris.supabase.SupabaseConfig;
+import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 
 /** Public online endpoints and publishable Auth keys. Never stores account tokens. */
 public final class RankedOnlineConfig {

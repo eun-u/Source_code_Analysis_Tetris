@@ -44,11 +44,11 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
  */
 public class MainLobbyPanel extends JPanel {
     private static final Logger LOGGER = Logger.getLogger(MainLobbyPanel.class.getName());
-    private kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin =
-            kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT;
+    private kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin =
+            kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT;
 
-    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.app.BackgroundSkin skin) {
-        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT : skin;
+    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.character.BackgroundSkin skin) {
+        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT : skin;
         nextCard.setBackgroundSkin(backgroundSkin);
         repaint();
     }
@@ -517,7 +517,7 @@ public class MainLobbyPanel extends JPanel {
             }
             // 배경은 공간감을 주되 메뉴와 제목 뒤에서는 연한 콘크리트색으로 물러난다.
             g.setPaint(new GradientPaint(0, 0,
-                    backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER
+                    backgroundSkin == kr.ac.jbnu.se.tetris.character.BackgroundSkin.WINTER
                             ? new Color(238, 242, 251, 115) : new Color(228, 229, 220, 205),
                     Math.round(w * 0.67f), 0, new Color(228, 229, 220, 18)));
             g.fillRect(0, 0, w, h);
@@ -600,11 +600,11 @@ public class MainLobbyPanel extends JPanel {
         private transient BufferedImage cachedSprite;
         private transient Rectangle cachedSpriteBounds;
         private transient String cachedKey;
-        private kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin =
-                kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT;
+        private kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin =
+                kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT;
 
-        void setBackgroundSkin(kr.ac.jbnu.se.tetris.app.BackgroundSkin skin) {
-            backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT : skin;
+        void setBackgroundSkin(kr.ac.jbnu.se.tetris.character.BackgroundSkin skin) {
+            backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT : skin;
             repaint();
         }
 
@@ -625,7 +625,7 @@ public class MainLobbyPanel extends JPanel {
                 g.translate((getWidth() - side) / 2, (getHeight() - side) / 2);
                 g.scale(side / 400.0, side / 400.0);
 
-                BufferedImage boardFrame = backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER
+                BufferedImage boardFrame = backgroundSkin == kr.ac.jbnu.se.tetris.character.BackgroundSkin.WINTER
                         && WINTER_NEXT_STAGE_FRAME != null ? WINTER_NEXT_STAGE_FRAME : NEXT_STAGE_FRAME;
                 if (boardFrame != null) {
                     g.drawImage(boardFrame, 0, 0, 400, 400, null);
@@ -645,9 +645,9 @@ public class MainLobbyPanel extends JPanel {
                 // Move progression UP to separate it from the wooden frame below.
                 g.setColor(new Color(0x413025));
                 g.setFont(UniversityPixelTheme.lobbyFont(12, Font.BOLD));
-                int progressY = backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER ? 307 : 318;
+                int progressY = backgroundSkin == kr.ac.jbnu.se.tetris.character.BackgroundSkin.WINTER ? 307 : 318;
                 g.drawString("진행도 " + cleared + " / " + total, innerX, progressY);
-                final int barY = backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER ? 318 : 331;
+                final int barY = backgroundSkin == kr.ac.jbnu.se.tetris.character.BackgroundSkin.WINTER ? 318 : 331;
                 final int barH = 8;
                 g.setColor(new Color(0xD4C0A2));
                 g.fillRoundRect(innerX, barY, innerWidth, barH, 8, 8);
@@ -758,7 +758,7 @@ public class MainLobbyPanel extends JPanel {
                 final int boxW = 134;
 
                 final int boxH =
-                        backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER
+                        backgroundSkin == kr.ac.jbnu.se.tetris.character.BackgroundSkin.WINTER
                                 ? 93 : 104;
 
                 double scale = Math.min(
@@ -785,7 +785,7 @@ public class MainLobbyPanel extends JPanel {
         }
         // Resolve the story chapter using actual stage labels, never the lobby wallpaper.
         private BufferedImage stagePreviewFor(String chapter) {
-            if (backgroundSkin == kr.ac.jbnu.se.tetris.app.BackgroundSkin.WINTER) {
+            if (backgroundSkin == kr.ac.jbnu.se.tetris.character.BackgroundSkin.WINTER) {
                 String scene = "university";
                 if (chapter != null && chapter.contains("졸업")) scene = "graduation";
                 else if (chapter != null && chapter.contains("취업")) scene = "employment";

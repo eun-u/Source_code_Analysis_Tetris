@@ -84,11 +84,11 @@ public final class PixelArena extends JComponent {
     private String monsterName = MONSTER_LABEL;
     private String monsterArtPath;
     private String chapter = CHAPTER_UNIVERSITY;
-    private kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin =
-            kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT;
+    private kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin =
+            kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT;
 
-    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.app.BackgroundSkin skin) {
-        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT : skin;
+    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.character.BackgroundSkin skin) {
+        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT : skin;
         repaint();
     }
     private boolean online;

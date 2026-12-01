@@ -1,5 +1,5 @@
 package kr.ac.jbnu.se.tetris.ui.seongeun.panels;
-import kr.ac.jbnu.se.tetris.app.BackgroundSkin;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 import java.awt.*;
 import java.awt.event.ActionEvent;

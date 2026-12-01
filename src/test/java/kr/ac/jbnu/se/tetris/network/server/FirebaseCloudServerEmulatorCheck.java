@@ -17,7 +17,7 @@ import kr.ac.jbnu.se.tetris.firebase.server.FirestoreRankedMatchStore;
 import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RoomCommand;
-import kr.ac.jbnu.se.tetris.network.WebSocketNetworkClient;
+import kr.ac.jbnu.se.tetris.network.protocol.WebSocketNetworkClient;
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardService;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;

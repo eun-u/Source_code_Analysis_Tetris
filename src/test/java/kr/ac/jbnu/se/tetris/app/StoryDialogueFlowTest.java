@@ -16,7 +16,6 @@ import javax.swing.text.JTextComponent;
 import kr.ac.jbnu.se.tetris.ai.AIPlan;
 import kr.ac.jbnu.se.tetris.ai.HeuristicStrategy;
 import kr.ac.jbnu.se.tetris.ai.HeuristicWeights;
-import kr.ac.jbnu.se.tetris.app.session.LocalMatchSession;
 import kr.ac.jbnu.se.tetris.app.session.SessionSnapshot;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.core.GameAction;
