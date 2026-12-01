@@ -272,6 +272,9 @@ public final class ArenaPaintersTest {
         BufferedImage after = canvas();
         draw(after, g -> ArenaAttackPainter.paintHitFracture(g, 200, 260, 90, 180, CYAN));
         check(painted(before) == 0 && painted(after) == 0, "fracture exists only during the 180ms hit window");
+        BufferedImage late = canvas();
+        draw(late, g -> ArenaAttackPainter.paintHitFracture(g, 200, 260, 90, 250, CYAN));
+        check(painted(late) == 0, "nothing is drawn well after the hit window, and no invalid colour is built");
         check(alpha(hit, 200, 260) > 0 && has(hit, CYAN), "fracture marks the contact point");
 
         BufferedImage burstStart = canvas();
