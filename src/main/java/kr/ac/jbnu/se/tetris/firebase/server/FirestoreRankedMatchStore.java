@@ -28,6 +28,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import kr.ac.jbnu.se.tetris.auth.UsernameIdentity;
+import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseAction;
+import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseDecision;
+import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.LeaseOutcome;
+import kr.ac.jbnu.se.tetris.firebase.server.RankedMatchRules.Settlement;
 import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;
 import kr.ac.jbnu.se.tetris.ranking.RankedMatchStore;
@@ -73,44 +77,34 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
     }
 
     @Override public RunLease claimRun(String serverRunId) throws IOException {
-        return lease(serverRunId, Action.CLAIM);
+        return lease(serverRunId, LeaseAction.CLAIM);
     }
 
     @Override public RunLease renewRun(String serverRunId) throws IOException {
-        return lease(serverRunId, Action.RENEW);
+        return lease(serverRunId, LeaseAction.RENEW);
     }
 
     @Override public RunLease setAdmission(String serverRunId, boolean enabled) throws IOException {
-        return lease(serverRunId, enabled ? Action.OPEN : Action.DRAIN);
+        return lease(serverRunId, enabled ? LeaseAction.OPEN : LeaseAction.DRAIN);
     }
 
-    private enum Action { CLAIM, RENEW, OPEN, DRAIN }
-
-    private RunLease lease(String runId, Action action) throws IOException {
+    private RunLease lease(String runId, LeaseAction action) throws IOException {
         required(runId, INVALID_RUN);
         return transaction(tx -> leaseInTransaction(tx, runId, action));
     }
 
     /** 임대 갱신·접수 변경·신규 실행 인수를 한 트랜잭션에서 판정한다. */
-    private RunLease leaseInTransaction(Transaction tx, String runId, Action action) throws IOException {
+    private RunLease leaseInTransaction(Transaction tx, String runId, LeaseAction action) throws IOException {
         long now = clock.millis();
         DocumentSnapshot gate = await(tx.get(control));
-        boolean ownerOnly = action == Action.RENEW || action == Action.DRAIN;
         // 새 실행 인수와 접수 개방은 이관이 끝난 뒤에만 허용한다.
-        if (!ownerOnly) assertMigrationComplete(tx);
+        if (!RankedMatchRules.ownerOnly(action)) assertMigrationComplete(tx);
         String owner = string(gate, OWNER_RUN_ID);
-        long until = number(gate, LEASE_UNTIL_MILLIS, 0);
-        boolean enabled = bool(gate, ENABLED);
-        boolean leaseLive = until > now;
-        boolean nextEnabled = ownerOnly ? action != Action.DRAIN && enabled : action == Action.OPEN || enabled;
-        if (ownerOnly || runId.equals(owner)) {
-            // 이미 소유한 실행만 연장할 수 있고, 만료된 자기 임대는 갱신하지 않는다.
-            return runId.equals(owner) && leaseLive ? extendLease(tx, runId, now, nextEnabled)
-                    : new RunLease(false, enabled);
-        }
-        if (owner != null && leaseLive) return new RunLease(false, enabled);
-        if (action == Action.CLAIM && !enabled) return new RunLease(false, false);
-        return takeOverLease(tx, runId, owner, now, nextEnabled);
+        LeaseDecision decision = RankedMatchRules.decideLease(action, runId, owner,
+                number(gate, LEASE_UNTIL_MILLIS, 0), bool(gate, ENABLED), now);
+        if (decision.outcome == LeaseOutcome.EXTEND) return extendLease(tx, runId, now, decision.enabled);
+        if (decision.outcome == LeaseOutcome.TAKE_OVER) return takeOverLease(tx, runId, owner, now, decision.enabled);
+        return new RunLease(false, decision.enabled);
     }
 
     private void assertMigrationComplete(Transaction tx) throws IOException {
@@ -166,10 +160,9 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
             if (!STATE_ACTIVE.equals(string(run, STATE))) throw invalid(RUN_STOPPED);
             DocumentSnapshot existing = await(tx.get(matchRef));
             if (existing.exists()) {
-                if (!serverRunId.equals(string(existing, SERVER_RUN_ID))
-                        || !rulesVersion.equals(string(existing, RULES_VERSION))
-                        || !firstUserId.equals(string(existing, FIRST_USER_ID))
-                        || !secondUserId.equals(string(existing, SECOND_USER_ID)))
+                if (!RankedMatchRules.sameMatch(serverRunId, rulesVersion, firstUserId, secondUserId,
+                        string(existing, SERVER_RUN_ID), string(existing, RULES_VERSION),
+                        string(existing, FIRST_USER_ID), string(existing, SECOND_USER_ID)))
                     throw invalid("MATCH_ID_CONFLICT");
                 return toMatchRecord(existing);
             }
@@ -227,40 +220,34 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
         if (!MATCH_RUNNING.equals(status)) throw invalid("MATCH_NOT_RUNNING");
         String firstId = string(match, FIRST_USER_ID);
         String secondId = string(match, SECOND_USER_ID);
-        if (winnerUserId == null || !(winnerUserId.equals(firstId) || winnerUserId.equals(secondId))) {
-            throw invalid("INVALID_WINNER");
-        }
+        if (!RankedMatchRules.isParticipant(winnerUserId, firstId, secondId)) throw invalid("INVALID_WINNER");
         DocumentReference firstRef = player(firstId);
         DocumentReference secondRef = player(secondId);
         DocumentSnapshot first = await(tx.get(firstRef));
         DocumentSnapshot second = await(tx.get(secondRef));
         if (!first.exists() || !second.exists()) throw invalid("MISSING_STATS");
         assertBothInMatch(matchRef.getId(), first, second);
-        boolean firstWon = winnerUserId.equals(firstId);
-        boolean secondWon = winnerUserId.equals(secondId);
         int firstRating = intValue(first, RATING, 1000);
         int secondRating = intValue(second, RATING, 1000);
-        int delta = firstWon ? eloDelta(firstRating, secondRating) : eloDelta(secondRating, firstRating);
-        int firstAfter = firstRating + (firstWon ? delta : -delta);
-        int secondAfter = secondRating + (secondWon ? delta : -delta);
+        Settlement settlement = RankedMatchRules.settle(firstId, secondId, winnerUserId, firstRating, secondRating);
         Map<String, Object> game = copy(match);
         game.put(STATUS, MATCH_FINALIZED);
         game.put(WINNER_USER_ID, winnerUserId);
         game.put(REASON, reason);
         game.put(ENDED_AT_MILLIS, now);
         game.put(FIRST_RATING_BEFORE, firstRating);
-        game.put(FIRST_RATING_AFTER, firstAfter);
+        game.put(FIRST_RATING_AFTER, settlement.firstRatingAfter);
         game.put(SECOND_RATING_BEFORE, secondRating);
-        game.put(SECOND_RATING_AFTER, secondAfter);
+        game.put(SECOND_RATING_AFTER, settlement.secondRatingAfter);
         tx.set(matchRef, game);
-        tx.set(firstRef, settledPlayer(first, firstAfter, firstWon));
-        tx.set(secondRef, settledPlayer(second, secondAfter, secondWon));
+        tx.set(firstRef, settledPlayer(first, settlement.firstRatingAfter, settlement.firstWon));
+        tx.set(secondRef, settledPlayer(second, settlement.secondRatingAfter, settlement.secondWon));
         return toMatchRecord(game);
     }
 
     private static boolean sameResult(DocumentSnapshot match, String winnerUserId, String reason) {
-        return winnerUserId != null && winnerUserId.equals(string(match, WINNER_USER_ID))
-                && reason.equals(string(match, REASON));
+        return RankedMatchRules.sameResult(winnerUserId, reason,
+                string(match, WINNER_USER_ID), string(match, REASON));
     }
 
     private static void assertBothInMatch(String matchId, DocumentSnapshot first, DocumentSnapshot second) {
@@ -338,15 +325,15 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
         Query query = players.whereEqualTo(RANKED, true).orderBy(RATING, Query.Direction.DESCENDING)
                 .orderBy(USER_ID, Query.Direction.ASCENDING).limit(100);
         QuerySnapshot snapshot = await(query.get());
+        List<QueryDocumentSnapshot> documents = snapshot.getDocuments();
+        int[] ratings = new int[documents.size()];
+        for (int i = 0; i < ratings.length; i++) ratings[i] = intValue(documents.get(i), RATING, 1000);
+        int[] ranks = RankedMatchRules.ranks(ratings);
         List<LeaderboardEntry> results = new ArrayList<>();
-        int rank = 0;
-        int previousRating = Integer.MIN_VALUE;
-        for (QueryDocumentSnapshot player : snapshot.getDocuments()) {
-            int rating = intValue(player, RATING, 1000);
-            if (rating != previousRating) rank = results.size() + 1;
-            previousRating = rating;
-            results.add(new LeaderboardEntry(rank, string(player, USER_ID),
-                    string(player, DISPLAY_NAME), rating, intValue(player, WINS, 0),
+        for (int i = 0; i < ratings.length; i++) {
+            QueryDocumentSnapshot player = documents.get(i);
+            results.add(new LeaderboardEntry(ranks[i], string(player, USER_ID),
+                    string(player, DISPLAY_NAME), ratings[i], intValue(player, WINS, 0),
                     intValue(player, LOSSES, 0), intValue(player, GAMES, 0)));
         }
         return results;
@@ -408,9 +395,8 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
     }
 
     private void assertLease(DocumentSnapshot gate, String runId, boolean requireOpen, long now) {
-        if (!runId.equals(string(gate, OWNER_RUN_ID))
-                || number(gate, LEASE_UNTIL_MILLIS, 0) <= now
-                || (requireOpen && !bool(gate, ENABLED))) throw invalid(RUN_NOT_OWNER);
+        if (!RankedMatchRules.holdsLease(runId, string(gate, OWNER_RUN_ID), number(gate, LEASE_UNTIL_MILLIS, 0),
+                bool(gate, ENABLED), requireOpen, now)) throw invalid(RUN_NOT_OWNER);
     }
 
     private DocumentReference player(String userId) {
@@ -420,14 +406,10 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
     }
 
     private String profileName(String uid) throws IOException {
-        if (auth == null) return "Player " + uid.substring(0, Math.min(8, uid.length()));
+        if (auth == null) return RankedMatchRules.fallbackName(uid);
         try {
             UserRecord user = auth.getUser(uid);
-            String name = UsernameIdentity.fromEmail(user.getEmail());
-            if (name == null) name = user.getDisplayName();
-            if (name == null || name.trim().isEmpty() || name.length() > 32)
-                name = "Player " + uid.substring(0, Math.min(8, uid.length()));
-            return name;
+            return RankedMatchRules.profileName(UsernameIdentity.fromEmail(user.getEmail()), user.getDisplayName(), uid);
         } catch (FirebaseAuthException e) { throw new IOException("UNKNOWN_ACCOUNT", e); }
     }
 
@@ -454,12 +436,6 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
         player.put(RANKED, true);
         player.put(ACTIVE_MATCH_ID, null);
         return player;
-    }
-
-    /** PostgreSQL numeric round() for a positive Elo delta is equivalent to this calculation. */
-    static int eloDelta(int winnerRating, int loserRating) {
-        double expected = 1.0 / (1.0 + Math.pow(10.0, (loserRating - winnerRating) / 400.0));
-        return (int) Math.floor(32.0 * (1.0 - expected) + 0.5);
     }
 
     private static MatchRecord toMatchRecord(DocumentSnapshot snapshot) { return toMatchRecord(snapshot.getData()); }
@@ -515,12 +491,11 @@ public final class FirestoreRankedMatchStore implements RankedMatchStore {
     }
 
     private static void required(String value, String error) throws IOException {
-        if (value == null || value.isEmpty() || value.length() > 256 || value.indexOf('/') >= 0)
-            throw new IOException(error);
+        if (!RankedMatchRules.validId(value)) throw new IOException(error);
     }
 
     private static void bounded(String value, String error) throws IOException {
-        if (value == null || value.isEmpty() || value.length() > 100) throw new IOException(error);
+        if (!RankedMatchRules.validText(value)) throw new IOException(error);
     }
 
     private static IllegalStateException invalid(String code) { return new IllegalStateException(code); }

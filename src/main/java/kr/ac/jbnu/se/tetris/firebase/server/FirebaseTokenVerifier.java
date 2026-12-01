@@ -22,22 +22,16 @@ public final class FirebaseTokenVerifier implements TokenVerifier {
     }
 
     @Override public AuthIdentity verify(String accessToken) throws AuthException, IOException {
-        if (accessToken == null || accessToken.length() > 16384
-                || !accessToken.matches("[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]*"))
-            throw new AuthException("INVALID_TOKEN");
+        if (!FirebaseTokenChecks.wellFormed(accessToken)) throw new AuthException("INVALID_TOKEN");
         FirebaseToken token;
         try { token = auth.verifyIdToken(accessToken, true); }
         catch (FirebaseAuthException e) {
             String code = e.getAuthErrorCode() == null ? "" : e.getAuthErrorCode().name();
-            if (code.contains("TOKEN") || code.contains("USER_DISABLED")
-                    || code.contains("USER_NOT_FOUND") || code.contains("INVALID_CREDENTIAL"))
-                throw new AuthException("INVALID_TOKEN");
+            if (FirebaseTokenChecks.rejectsToken(code)) throw new AuthException("INVALID_TOKEN");
             throw new IOException("Firebase Auth verification unavailable", e);
         }
         Object exp = token.getClaims().get("exp");
-        if (token.getUid() == null || token.getUid().isEmpty()
-                || !(exp instanceof Number)
-                || ((Number) exp).longValue() <= Instant.now().getEpochSecond())
+        if (!FirebaseTokenChecks.usable(token.getUid(), exp, Instant.now().getEpochSecond()))
             throw new AuthException("INVALID_TOKEN");
         String name = identities.resolve(token.getUid(), token.getEmail(),
                 Boolean.TRUE.equals(token.getClaims().get("campusQuest")));
