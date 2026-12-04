@@ -66,4 +66,3 @@ final class ArenaStage {
     int playerCenterY() { return portraitY + portraitH / 2; }
     int calloutY() { return top + Math.round((horizon - top) * 0.42f); }
 }
-

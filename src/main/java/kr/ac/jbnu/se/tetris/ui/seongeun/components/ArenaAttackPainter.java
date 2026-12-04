@@ -25,12 +25,12 @@ final class ArenaAttackPainter {
         this.pattern = pattern;
     }
 
-    // 일반 공격은 캐릭터가 직접 들이받고 되돌아오는 근접 타격이다. 
+    // 일반 공격은 캐릭터가 직접 들이받고 되돌아오는 근접 타격이다.
     void paintPlayerAttack(Graphics2D g, ArenaStage s, long age, int seed) {
         paintHumanAttack(g, s, age, seed, false);
     }
 
-    // PvP의 두 선수는 동일한 직접 타격 프레임을 좌우 반전해 쓴다. 
+    // PvP의 두 선수는 동일한 직접 타격 프레임을 좌우 반전해 쓴다.
     private void paintHumanAttack(
         Graphics2D g, ArenaStage s, long age, int seed, boolean rival) {
 
@@ -145,7 +145,7 @@ final class ArenaAttackPainter {
         }
     }
 
-    // 두 몸체가 실제로 겹칠 만큼만 전진한다. 좁은 PvP 무대에서도 화면 밖으로 나가지 않는다. 
+    // 두 몸체가 실제로 겹칠 만큼만 전진한다. 좁은 PvP 무대에서도 화면 밖으로 나가지 않는다.
     static int attackAdvance(ArenaStage s, boolean rival) {
         int actor = rival ? s.monsterSize : s.portraitW;
         int target = rival ? s.portraitW : s.monsterSize;
@@ -265,7 +265,7 @@ final class ArenaAttackPainter {
             g.fillRect(tx - size / 2, ty - size / 2, size, size);
         }
     }
-    
+
     private void paintMonsterProjectile(Graphics2D g, int x, int y, int size, Color motif, boolean boss) {
         int half = size / 2;
         if (CHAPTER_GRADUATION.equals(chapter)) {

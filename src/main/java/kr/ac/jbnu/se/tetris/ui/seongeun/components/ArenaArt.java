@@ -87,7 +87,7 @@ final class ArenaArt {
         return result;
     }
 
-    // 투명 여백을 잘라 몬스터가 상자 크기를 꽉 채우게 한다. 
+    // 투명 여백을 잘라 몬스터가 상자 크기를 꽉 채우게 한다.
     static BufferedImage trim(BufferedImage source) {
         int[] bounds = findOpaqueBounds(source);
 

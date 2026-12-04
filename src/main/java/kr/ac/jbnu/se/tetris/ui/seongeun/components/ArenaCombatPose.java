@@ -22,7 +22,7 @@ final class ArenaCombatPose implements Serializable {
         this.monsterPlacementAt = monsterPlacementAt;
     }
 
-    // 같은 일러스트를 발 고정 변형으로 그려 준비·돌진·경직·회복을 구분한다. 
+    // 같은 일러스트를 발 고정 변형으로 그려 준비·돌진·경직·회복을 구분한다.
     void paintCombatPose(
         Graphics2D g, BufferedImage sprite,
         int x, int y, int width, int height,

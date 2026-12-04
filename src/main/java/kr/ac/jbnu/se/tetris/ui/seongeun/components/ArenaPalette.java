@@ -24,7 +24,7 @@ final class ArenaPalette {
     static final String ITEM_FEVER_CHARGE = "fever_charge";
     static final String ITEM_TIME_WARP = "time_warp";
     static final String ITEM_NULLIFY = "nullify";
-    
+
     static final int IMPACT_MS = 360;
     private ArenaPalette() { }
 }
