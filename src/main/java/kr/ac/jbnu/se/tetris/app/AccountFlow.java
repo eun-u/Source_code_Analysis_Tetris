@@ -195,22 +195,50 @@ final class AccountFlow {
         final long request = epoch;
         busy = true;
         host.updateAccountStatusUi();
-        new SwingWorker<AuthSession, Void>() {
-            @Override protected AuthSession doInBackground() throws Exception { return service.refresh(); }
-            @Override protected void done() { finishRefresh(this, request); }
-        }.execute();
+        new RefreshWorker(request).execute();
     }
 
-    private void finishRefresh(SwingWorker<AuthSession, Void> worker, long request) {
-        if (host.isClosed() || request != epoch) return;
+    private final class RefreshWorker extends SwingWorker<AuthSession, Void> {
+        private final long request;
+        private AuthSession sessionAfterFailure;
+        private boolean failureObserved;
+
+        RefreshWorker(long request) { this.request = request; }
+
+        @Override protected AuthSession doInBackground() throws Exception {
+            try { return service.refresh(); }
+            catch (Exception failed) {
+                // Read provider state off the event thread; invalid credentials may clear it before throwing.
+                sessionAfterFailure = service.getSession();
+                failureObserved = true;
+                throw failed;
+            }
+        }
+
+        @Override protected void done() { finishRefresh(this, request); }
+    }
+
+    private void finishRefresh(RefreshWorker worker, long request) {
+        if (host.isClosed() || request != epoch) {
+            try { discardStale(completedWorker(worker)); }
+            catch (ExecutionException | RuntimeException ignored) {
+                /* A failed or cancelled refresh has no new session to discard. */
+            }
+            return;
+        }
         busy = false;
         host.updateAccountStatusUi();
         try {
             session = completedWorker(worker);
         } catch (ExecutionException | RuntimeException failed) {
-            boolean expired = session.getExpiresAtEpochSecond() <= System.currentTimeMillis() / 1000;
-            if (expired) session = null;
-            host.refreshFailed(expired);
+            boolean unavailable = session.getExpiresAtEpochSecond() <= System.currentTimeMillis() / 1000
+                    || (worker.failureObserved && worker.sessionAfterFailure != session);
+            if (unavailable) {
+                AuthSession stale = session;
+                session = null;
+                discardStale(stale);
+            }
+            host.refreshFailed(unavailable);
             return;
         }
         host.afterRefresh(session);
@@ -242,22 +270,30 @@ final class AccountFlow {
 
     void expireNetworkSession() {
         epoch++;
+        AuthSession expired = session;
         session = null;
+        discardStale(expired);
         host.clearLeaderboard();
         busy = false;
         host.accountStatus("로그인이 만료되었습니다. 다시 로그인하세요.");
     }
 
     void rejectRefreshRequest() {
+        epoch++;
+        AuthSession rejected = session;
         session = null;
+        discardStale(rejected);
         host.clearLeaderboard();
+        busy = false;
         host.accountStatus("인증이 만료되었습니다. 온라인 계정에 다시 로그인하세요.");
     }
 
     void close() {
         refreshTimer.stop();
         epoch++;
+        AuthSession closing = session;
         session = null;
+        discardStale(closing);
     }
 
     private void discardStale(AuthSession stale) {
