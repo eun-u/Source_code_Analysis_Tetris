@@ -1,10 +1,7 @@
 package kr.ac.jbnu.se.tetris.network.server;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBufUtil;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
@@ -14,14 +11,11 @@ import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
-import io.netty.handler.codec.http.DefaultFullHttpResponse;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpServerCodec;
-import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.codec.http.HttpObjectAggregator;
-import io.netty.handler.codec.http.websocketx.CloseWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.PingWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.PongWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
@@ -33,7 +27,6 @@ import io.netty.util.CharsetUtil;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -43,22 +36,18 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import kr.ac.jbnu.se.tetris.auth.AuthIdentity;
 import kr.ac.jbnu.se.tetris.auth.AuthException;
 import kr.ac.jbnu.se.tetris.auth.TokenVerifier;
-import kr.ac.jbnu.se.tetris.auth.SupabaseTokenVerifier;
-import kr.ac.jbnu.se.tetris.firebase.server.FirebaseServerContext;
-import kr.ac.jbnu.se.tetris.firebase.server.FirebaseTokenVerifier;
-import kr.ac.jbnu.se.tetris.firebase.server.FirestoreRankedMatchStore;
 import kr.ac.jbnu.se.tetris.battle.BattleManager;
 import kr.ac.jbnu.se.tetris.battle.BattleResult;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
@@ -72,33 +61,27 @@ import kr.ac.jbnu.se.tetris.network.RoomState;
 import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
 import kr.ac.jbnu.se.tetris.network.protocol.WireRequest;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;
-import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 import kr.ac.jbnu.se.tetris.ranking.RankedMatchStore;
-import kr.ac.jbnu.se.tetris.ranking.RunLease;
-import kr.ac.jbnu.se.tetris.ranking.SupabaseRankedMatchStore;
-import kr.ac.jbnu.se.tetris.supabase.SupabaseConfig;
+
+import static kr.ac.jbnu.se.tetris.network.server.ServerHttpEndpoints.isBearerHeader;
+import static kr.ac.jbnu.se.tetris.network.server.ServerHttpEndpoints.isExpired;
+import static kr.ac.jbnu.se.tetris.network.server.ServerHttpResponses.respond;
 
 /** One-instance Render HTTP/WebSocket game server. All BattleManager calls run on the room queue. */
 public final class RenderGameServer implements AutoCloseable {
-    private static final String TEXT_PLAIN = "text/plain; charset=utf-8";
     private static final String NOT_FOUND_TEXT = "not found";
     private static final String ADMISSION_CLOSED_TEXT = "admission closed";
     private static final String SERVER_BUSY_TEXT = "server busy";
     private static final String AUTH_FAILED_TEXT = "authentication failed";
     private static final String AUTH_UNAVAILABLE_TEXT = "authentication unavailable";
     private static final String BEARER = "Bearer ";
-    private static final String RECOVER_STOPPED_RUN_PREFIX = "/admin/recover-stopped-run?runId=";
-    private static final String BACKEND_FIREBASE = "firebase";
-    private static final String BACKEND_SUPABASE = "supabase";
     private static final String ADMISSION_CLOSED = "ADMISSION_CLOSED";
     private static final String AUTH_SERVICE_UNAVAILABLE = "AUTH_SERVICE_UNAVAILABLE";
     private static final String SAVE_FAILED = "SAVE_FAILED";
     private static final String MATCH_RESULT_UNRESOLVED = "MATCH_RESULT_UNRESOLVED";
     private static final String NOT_IN_ROOM = "NOT_IN_ROOM";
-    private static final String SERVER_STOPPED = "SERVER_STOPPED";
-    private static final Logger LOG = Logger.getLogger(RenderGameServer.class.getName());
-    private static final int DEFAULT_MAX_WS_CONNECTIONS = 128;
-    private static final int DEFAULT_MAX_PENDING_AUTH = 16;
+    static final int DEFAULT_MAX_WS_CONNECTIONS = 128;
+    static final int DEFAULT_MAX_PENDING_AUTH = 16;
     private static final int CONTROL_SOCKET_RESERVE = 8;
     private static final int MAX_PENDING_REQUESTS = 32;
     private static final int MAX_PENDING_WRITES = 128;
@@ -111,11 +94,8 @@ public final class RenderGameServer implements AutoCloseable {
     private static final long MAX_ADVANCE_MILLIS = 1000;
     private static final long PING_EVERY_TICKS = 30000 / TICK_MILLIS;
     private static final long LEASE_REFRESH_SECONDS = 5;
-    private static final String RULES_VERSION = "pvp-v1";
 
     private final TokenVerifier verifier;
-    private final RankedMatchStore store;
-    private final byte[] adminToken;
     private final int requestedPort;
     private final int maxWebSocketConnections;
     private final int maxPendingAuth;
@@ -127,9 +107,11 @@ public final class RenderGameServer implements AutoCloseable {
     private final ThreadPoolExecutor authExecutor;
     private final ThreadPoolExecutor persistenceExecutor = new ThreadPoolExecutor(2, 2, 0,
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<Runnable>(16), task -> daemon(task, "render-store"));
+    private final RankedMatchPersistence persistence;
+    private final ServerHttpEndpoints http;
     private final Map<String, Room> rooms = new LinkedHashMap<String, Room>();
-    /** Immutable match IDs retain their own settlement state after a room is reused. Room-queue owned. */
-    private final Map<String, MatchAttempt> unresolvedMatches = new LinkedHashMap<String, MatchAttempt>();
+    /** The shutdown thread also snapshots these immutable match IDs after the room queue drains. */
+    private final Map<String, MatchAttempt> unresolvedMatches = new ConcurrentHashMap<String, MatchAttempt>();
     private final ConcurrentHashMap<String, Peer> users = new ConcurrentHashMap<String, Peer>();
     private final ConcurrentHashMap<Channel, Boolean> sockets = new ConcurrentHashMap<Channel, Boolean>();
     private final AtomicInteger socketCount = new AtomicInteger();
@@ -137,10 +119,7 @@ public final class RenderGameServer implements AutoCloseable {
     private final AtomicInteger unauthenticated = new AtomicInteger();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final CountDownLatch stopped = new CountDownLatch(1);
-    private volatile boolean admissionOpen;
-    private volatile boolean draining;
-    private volatile boolean leaseOwned;
-    private volatile boolean everOwnedLease;
+    private final ServerAdmission admission;
     private volatile NioEventLoopGroup boss;
     private volatile NioEventLoopGroup workers;
     private volatile Channel listener;
@@ -158,16 +137,18 @@ public final class RenderGameServer implements AutoCloseable {
             throw new IllegalArgumentException("Invalid server settings");
         }
         this.verifier = verifier;
-        this.store = store;
-        this.adminToken = adminToken.getBytes(StandardCharsets.UTF_8);
         this.requestedPort = port;
         this.maxWebSocketConnections = maxWebSocketConnections;
         this.maxPendingAuth = maxPendingAuth;
         this.webSocketSlots = new Semaphore(maxWebSocketConnections);
+        this.admission = new ServerAdmission(store, runId, closed);
         this.authExecutor = new ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<Runnable>(maxPendingAuth), task -> daemon(task, "render-auth"));
         roomsExecutor.setRemoveOnCancelPolicy(true);
         leaseExecutor.setRemoveOnCancelPolicy(true);
+        this.persistence = new RankedMatchPersistence(store, runId, persistenceExecutor);
+        this.http = new ServerHttpEndpoints(verifier, store, adminToken.getBytes(StandardCharsets.UTF_8), runId, admission,
+                roomsExecutor, leaseExecutor, authExecutor, persistenceExecutor);
     }
 
     public synchronized void start() throws InterruptedException {
@@ -189,7 +170,9 @@ public final class RenderGameServer implements AutoCloseable {
                         }
                     }).bind("0.0.0.0", requestedPort).sync().channel();
             roomsExecutor.scheduleAtFixedRate(this::tickRooms, TICK_MILLIS, TICK_MILLIS, TimeUnit.MILLISECONDS);
-            leaseExecutor.scheduleWithFixedDelay(this::refreshLease, 0, LEASE_REFRESH_SECONDS,
+            leaseExecutor.scheduleWithFixedDelay(() -> {
+                if (admission.refreshLease()) close();
+            }, 0, LEASE_REFRESH_SECONDS,
                     TimeUnit.SECONDS);
         } catch (InterruptedException | RuntimeException error) {
             close();
@@ -203,32 +186,7 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     public String getRunId() { return runId; }
-    public boolean isAdmissionOpen() { return admissionOpen; }
-
-    private void refreshLease() {
-        if (closed.get()) return;
-        try {
-            RunLease lease = leaseOwned ? store.renewRun(runId) : store.claimRun(runId);
-            applyLease(lease);
-        } catch (Exception unavailable) {
-            // A failed RPC does not prove the lease expired. Freeze play and retry;
-            // a confirmed rejected claim/renew will close this fenced process.
-            admissionOpen = false;
-            leaseOwned = false;
-        }
-    }
-
-    private void applyLease(RunLease lease) {
-        if (closed.get()) return;
-        leaseOwned = lease.isOwned();
-        if (leaseOwned) everOwnedLease = true;
-        admissionOpen = leaseOwned && lease.isEnabled() && !draining;
-        if (!leaseOwned && everOwnedLease) {
-            // This run was fenced; it must never resume under the same run ID.
-            admissionOpen = false;
-            close();
-        }
-    }
+    public boolean isAdmissionOpen() { return admission.isAdmissionOpen(); }
 
     private final class FrontHandler extends SimpleChannelInboundHandler<Object> {
         private Peer peer;
@@ -247,7 +205,9 @@ public final class RenderGameServer implements AutoCloseable {
             sockets.put(ctx.channel(), Boolean.TRUE);
         }
 
-        @Override protected void channelRead0(ChannelHandlerContext ctx, Object message) throws Exception {
+        @Override protected void channelRead0(ChannelHandlerContext ctx, Object message) throws IOException {
+            // Preserve already accepted room actions while shutdown drains their queue.
+            if (closed.get()) return;
             if (message instanceof FullHttpRequest) {
                 handleHttp(ctx, (FullHttpRequest) message);
                 return;
@@ -266,15 +226,13 @@ public final class RenderGameServer implements AutoCloseable {
                         try { handle(peer, request); }
                         finally { peer.pendingRequests.release(); }
                     });
-                } catch (RejectedExecutionException stopped) {
+                } catch (RejectedExecutionException rejected) {
                     peer.pendingRequests.release(); peer.disconnect();
                 }
             } else if (message instanceof PingWebSocketFrame) {
                 ctx.writeAndFlush(new PongWebSocketFrame(((PingWebSocketFrame) message).content().retain()));
             } else if (message instanceof PongWebSocketFrame) {
                 peer.lastPongNanos = System.nanoTime();
-            } else if (message instanceof CloseWebSocketFrame) {
-                peer.disconnect();
             } else {
                 peer.disconnect();
             }
@@ -283,12 +241,12 @@ public final class RenderGameServer implements AutoCloseable {
         private void handleHttp(ChannelHandlerContext ctx, FullHttpRequest request) {
             String path = request.uri();
             boolean get = "GET".equals(request.method().name());
-            if (get && handlePublicGet(ctx, request, path)) return;
-            if (path.startsWith("/admin/")) { handleAdmin(ctx, request); return; }
+            if (get && http.handlePublicGet(ctx, request, path)) return;
+            if (path.startsWith("/admin/")) { http.handleAdmin(ctx, request, RenderGameServer.this::adminStatusLine); return; }
             if (!get || !"/ws".equals(path) || upgrading || !request.decoderResult().isSuccess()) {
                 respond(ctx, HttpResponseStatus.NOT_FOUND, NOT_FOUND_TEXT); return;
             }
-            if (!admissionOpen || draining) {
+            if (!admission.isAdmissionOpen() || admission.isDraining()) {
                 respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, ADMISSION_CLOSED_TEXT); return;
             }
             String authorization = request.headers().get(HttpHeaderNames.AUTHORIZATION);
@@ -297,31 +255,6 @@ public final class RenderGameServer implements AutoCloseable {
             }
             if (!reserveUpgradeSlot(ctx)) return;
             beginUpgrade(ctx, request, authorization.substring(BEARER.length()));
-        }
-
-        /** 상태 확인·안내·순위표처럼 인증 없이 받는 GET 경로. 처리했으면 true를 돌려준다. */
-        private boolean handlePublicGet(ChannelHandlerContext ctx, FullHttpRequest request, String path) {
-            if ("/health".equals(path) || "/healthz".equals(path)) {
-                respond(ctx, HttpResponseStatus.OK, "ok");
-            } else if ("/ready".equals(path) || "/readyz".equals(path)) {
-                respondReadiness(ctx);
-            } else if ("/".equals(path)) {
-                respond(ctx, HttpResponseStatus.OK, "Tetris Ranked PvP server\n"
-                        + "Desktop game endpoint: /ws\n"
-                        + "Match admission: " + (admissionOpen && !draining ? "open" : "closed"));
-            } else if ("/api/leaderboard".equals(path)) {
-                handleLeaderboard(ctx, request);
-            } else {
-                return false;
-            }
-            return true;
-        }
-
-        /** 접수가 열려 있고 임대를 소유한 실행만 준비 완료로 응답한다. */
-        private void respondReadiness(ChannelHandlerContext ctx) {
-            boolean ready = admissionOpen && leaseOwned && !draining && !closed.get();
-            respond(ctx, ready ? HttpResponseStatus.OK : HttpResponseStatus.SERVICE_UNAVAILABLE,
-                    ready ? "ready" : "not ready");
         }
 
         /** 인증 대기 수와 게임 소켓 수 한도를 함께 예약한다. 실패하면 응답까지 보낸다. */
@@ -360,8 +293,7 @@ public final class RenderGameServer implements AutoCloseable {
             HttpResponseStatus failure = null;
             try { identity = verifier.verify(token); }
             catch (AuthException invalid) { failure = HttpResponseStatus.UNAUTHORIZED; }
-            catch (IOException unavailable) { failure = HttpResponseStatus.SERVICE_UNAVAILABLE; }
-            catch (RuntimeException unavailable) { failure = HttpResponseStatus.SERVICE_UNAVAILABLE; }
+            catch (IOException | RuntimeException unavailable) { failure = HttpResponseStatus.SERVICE_UNAVAILABLE; }
             final AuthIdentity checked = identity;
             final HttpResponseStatus failureStatus = failure;
             ctx.executor().execute(() -> finishUpgrade(ctx, request, checked, failureStatus));
@@ -378,7 +310,7 @@ public final class RenderGameServer implements AutoCloseable {
                 if (checked == null || isExpired(checked)) {
                     respond(ctx, HttpResponseStatus.UNAUTHORIZED, AUTH_FAILED_TEXT); return;
                 }
-                if (!admissionOpen || draining) {
+                if (!admission.isAdmissionOpen() || admission.isDraining()) {
                     respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, ADMISSION_CLOSED_TEXT); return;
                 }
                 WebSocketServerHandshaker handshaker = new WebSocketServerHandshakerFactory(
@@ -402,142 +334,6 @@ public final class RenderGameServer implements AutoCloseable {
             } finally { request.release(); }
         }
 
-        private void handleLeaderboard(ChannelHandlerContext ctx, FullHttpRequest request) {
-            if (!(store instanceof FirestoreRankedMatchStore)) {
-                respond(ctx, HttpResponseStatus.NOT_FOUND, NOT_FOUND_TEXT); return;
-            }
-            if (!admissionOpen || !leaseOwned || draining) {
-                respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, ADMISSION_CLOSED_TEXT); return;
-            }
-            String authorization = request.headers().get(HttpHeaderNames.AUTHORIZATION);
-            if (!isBearerHeader(authorization)) {
-                respond(ctx, HttpResponseStatus.UNAUTHORIZED, "authentication required"); return;
-            }
-            final String token = authorization.substring(BEARER.length());
-            try {
-                authExecutor.execute(() -> authorizeLeaderboard(ctx, token));
-            } catch (RejectedExecutionException full) {
-                respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, SERVER_BUSY_TEXT);
-            }
-        }
-
-        private void authorizeLeaderboard(ChannelHandlerContext ctx, String token) {
-            HttpResponseStatus failure = leaderboardAuthFailure(token);
-            if (failure != null) {
-                respondOnEventLoop(ctx, failure, failure == HttpResponseStatus.UNAUTHORIZED
-                        ? AUTH_FAILED_TEXT : AUTH_UNAVAILABLE_TEXT);
-                return;
-            }
-            try {
-                persistenceExecutor.execute(() -> sendLeaderboard(ctx));
-            } catch (RejectedExecutionException full) {
-                respondOnEventLoop(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, SERVER_BUSY_TEXT);
-            }
-        }
-
-        /** 인증이 유효하면 null, 아니면 응답할 HTTP 상태를 돌려준다. */
-        private HttpResponseStatus leaderboardAuthFailure(String token) {
-            try {
-                AuthIdentity identity = verifier.verify(token);
-                return identity == null || isExpired(identity) ? HttpResponseStatus.UNAUTHORIZED : null;
-            } catch (AuthException invalid) {
-                return HttpResponseStatus.UNAUTHORIZED;
-            } catch (Exception unavailable) {
-                return HttpResponseStatus.SERVICE_UNAVAILABLE;
-            }
-        }
-
-        private void sendLeaderboard(ChannelHandlerContext ctx) {
-            try {
-                if (!admissionOpen || !leaseOwned || draining) {
-                    respondOnEventLoop(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, ADMISSION_CLOSED_TEXT); return;
-                }
-                respondOnEventLoop(ctx, HttpResponseStatus.OK, leaderboardJson(),
-                        "application/json; charset=utf-8");
-            } catch (Exception unavailable) {
-                LOG.log(Level.WARNING, "Leaderboard query failed", unavailable);
-                respondOnEventLoop(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, "leaderboard unavailable");
-            }
-        }
-
-        private void handleAdmin(ChannelHandlerContext ctx, FullHttpRequest request) {
-            String authorization = request.headers().get(HttpHeaderNames.AUTHORIZATION);
-            byte[] supplied = authorization != null && authorization.startsWith(BEARER)
-                    ? authorization.substring(BEARER.length()).getBytes(StandardCharsets.UTF_8) : new byte[0];
-            if (!MessageDigest.isEqual(adminToken, supplied)) {
-                respond(ctx, HttpResponseStatus.UNAUTHORIZED, "unauthorized"); return;
-            }
-            String path = request.uri();
-            String method = request.method().name();
-            if ("GET".equals(method) && "/admin/status".equals(path)) {
-                sendAdminStatus(ctx);
-            } else if ("POST".equals(method) && "/admin/drain".equals(path)) {
-                draining = true; admissionOpen = false;
-                changeAdmission(ctx, false);
-            } else if ("POST".equals(method) && "/admin/open".equals(path)) {
-                changeAdmission(ctx, true);
-            } else if ("POST".equals(method) && path.startsWith(RECOVER_STOPPED_RUN_PREFIX)) {
-                recoverStoppedRun(ctx, path.substring(RECOVER_STOPPED_RUN_PREFIX.length()));
-            } else respond(ctx, HttpResponseStatus.NOT_FOUND, NOT_FOUND_TEXT);
-        }
-
-        /** 방 큐에서 상태를 모아 운영자에게 한 줄로 보고한다. */
-        private void sendAdminStatus(ChannelHandlerContext ctx) {
-            try {
-                roomsExecutor.execute(() -> {
-                    String status = adminStatusLine();
-                    ctx.executor().execute(() -> respond(ctx, HttpResponseStatus.OK, status));
-                });
-            } catch (RejectedExecutionException stopped) {
-                respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, "server stopping");
-            }
-        }
-
-        private void recoverStoppedRun(ChannelHandlerContext ctx, String stoppedRun) {
-            if (!stoppedRun.matches("[A-Za-z0-9-]{1,128}") || runId.equals(stoppedRun)) {
-                respond(ctx, HttpResponseStatus.BAD_REQUEST, "invalid run id"); return;
-            }
-            if (admissionOpen) { respond(ctx, HttpResponseStatus.CONFLICT, "close admission first"); return; }
-            try {
-                persistenceExecutor.execute(() -> {
-                    try {
-                        int settled = store.voidStoppedRun(runId, stoppedRun);
-                        ctx.executor().execute(() -> respond(ctx, HttpResponseStatus.OK, "voided=" + settled));
-                    } catch (Exception failure) {
-                        ctx.executor().execute(() -> respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE,
-                                "recovery failed"));
-                    }
-                });
-            } catch (RejectedExecutionException full) {
-                respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, SERVER_BUSY_TEXT);
-            }
-        }
-
-        private void changeAdmission(ChannelHandlerContext ctx, boolean enabled) {
-            try {
-                leaseExecutor.execute(() -> {
-                    try {
-                        RunLease lease = store.setAdmission(runId, enabled);
-                        if (!lease.isOwned() || lease.isEnabled() != enabled) {
-                            ctx.executor().execute(() -> respond(ctx, HttpResponseStatus.CONFLICT,
-                                    "run does not own admission"));
-                            return;
-                        }
-                        draining = !enabled;
-                        applyLease(lease);
-                        ctx.executor().execute(() -> respond(ctx, HttpResponseStatus.OK,
-                                enabled ? "open" : "draining"));
-                    } catch (Exception failure) {
-                        admissionOpen = false;
-                        ctx.executor().execute(() -> respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE,
-                                "admission update failed"));
-                    }
-                });
-            } catch (RejectedExecutionException stopped) {
-                respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, "server stopping");
-            }
-        }
-
         @Override public void channelInactive(ChannelHandlerContext ctx) {
             if (socketRegistered) {
                 sockets.remove(ctx.channel());
@@ -555,32 +351,6 @@ public final class RenderGameServer implements AutoCloseable {
         }
     }
 
-    /** Bearer 접두사와 길이 한도를 함께 확인한다. 길이 한도는 비정상적으로 큰 헤더를 인증 전에 거른다. */
-    private static boolean isBearerHeader(String authorization) {
-        return authorization != null && authorization.startsWith(BEARER)
-                && authorization.length() <= 8200 && authorization.length() >= 15;
-    }
-
-    private static boolean isExpired(AuthIdentity identity) {
-        return identity.getExpiresAtEpochSecond() <= System.currentTimeMillis() / 1000L;
-    }
-
-    private String leaderboardJson() throws IOException {
-        JsonArray array = new JsonArray();
-        for (LeaderboardEntry entry : ((FirestoreRankedMatchStore) store).top100()) {
-            JsonObject row = new JsonObject();
-            row.addProperty("rank", entry.getRank());
-            row.addProperty("user_id", entry.getUserId());
-            row.addProperty("display_name", entry.getDisplayName());
-            row.addProperty("rating", entry.getRating());
-            row.addProperty("wins", entry.getWins());
-            row.addProperty("losses", entry.getLosses());
-            row.addProperty("games", entry.getGames());
-            array.add(row);
-        }
-        return array.toString();
-    }
-
     /** 방 큐에서만 호출한다. 미정산 경기 ID는 최대 16개까지만 보여 준다. */
     private String adminStatusLine() {
         int active = 0;
@@ -594,39 +364,15 @@ public final class RenderGameServer implements AutoCloseable {
             if (ids.length() != 0) ids.append(',');
             ids.append(id);
         }
-        return "runId=" + runId + " admission=" + admissionOpen
-                + " draining=" + draining + " users=" + users.size()
+        return "runId=" + runId + " admission=" + admission.isAdmissionOpen()
+                + " draining=" + admission.isDraining() + " users=" + users.size()
                 + " rooms=" + rooms.size() + " active=" + active
                 + " unresolved=" + unresolvedMatches.size() + " unresolvedIds=" + ids;
     }
 
-    private static void respond(ChannelHandlerContext ctx, HttpResponseStatus status, String body) {
-        respond(ctx, status, body, TEXT_PLAIN);
-    }
-
-    private static void respondOnEventLoop(ChannelHandlerContext ctx, HttpResponseStatus status, String body) {
-        respondOnEventLoop(ctx, status, body, TEXT_PLAIN);
-    }
-
-    private static void respondOnEventLoop(ChannelHandlerContext ctx, HttpResponseStatus status, String body,
-                                           String contentType) {
-        try { ctx.executor().execute(() -> respond(ctx, status, body, contentType)); }
-        catch (RejectedExecutionException stopped) { ctx.channel().close(); }
-    }
-
-    private static void respond(ChannelHandlerContext ctx, HttpResponseStatus status, String body,
-                                String contentType) {
-        if (!ctx.channel().isActive()) return;
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status,
-                Unpooled.wrappedBuffer(bytes));
-        response.headers().set(HttpHeaderNames.CONTENT_TYPE, contentType);
-        response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, bytes.length);
-        ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
-    }
-
     private void tickRooms() {
-        if (leaseOwned) {
+        if (closed.get()) return;
+        if (admission.isLeaseOwned()) {
             long nowNanos = System.nanoTime();
             for (Room room : new ArrayList<Room>(rooms.values())) advanceRoom(room, nowNanos);
         }
@@ -709,13 +455,12 @@ public final class RenderGameServer implements AutoCloseable {
         String failure = null;
         try { verified = verifier.verify(request.getAccessToken()); }
         catch (AuthException invalid) { failure = "AUTH_REFRESH_FAILED"; }
-        catch (IOException unavailable) { failure = AUTH_SERVICE_UNAVAILABLE; }
-        catch (RuntimeException unavailable) { failure = AUTH_SERVICE_UNAVAILABLE; }
+        catch (IOException | RuntimeException unavailable) { failure = AUTH_SERVICE_UNAVAILABLE; }
         final AuthIdentity fresh = verified;
         final String reason = failure;
         try {
             roomsExecutor.execute(() -> applyRefresh(peer, request, fresh, reason));
-        } catch (RejectedExecutionException stopped) { peer.refreshInProgress.set(false); }
+        } catch (RejectedExecutionException rejected) { peer.refreshInProgress.set(false); }
     }
 
     private void applyRefresh(Peer peer, WireRequest request, AuthIdentity fresh, String reason) {
@@ -764,7 +509,7 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void createRoom(Peer peer, long requestId, RoomCommand command) {
-        if (!admissionOpen || draining) { outcome(peer, requestId, false, ADMISSION_CLOSED); return; }
+        if (!admission.isAdmissionOpen() || admission.isDraining()) { outcome(peer, requestId, false, ADMISSION_CLOSED); return; }
         if (peer.room != null) { outcome(peer, requestId, false, "ALREADY_IN_ROOM"); return; }
         if (command.getMaxParticipants() == null || command.getMaxParticipants().intValue() != 2) {
             outcome(peer, requestId, false, "ROOM_SIZE_NOT_SUPPORTED"); return;
@@ -782,7 +527,7 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void joinRoom(Peer peer, long requestId, String roomId) {
-        if (!admissionOpen || draining) { outcome(peer, requestId, false, ADMISSION_CLOSED); return; }
+        if (!admission.isAdmissionOpen() || admission.isDraining()) { outcome(peer, requestId, false, ADMISSION_CLOSED); return; }
         if (peer.room != null) { outcome(peer, requestId, false, "ALREADY_IN_ROOM"); return; }
         Room room = rooms.get(roomId == null ? null : roomId.trim().toUpperCase(java.util.Locale.ROOT));
         if (room == null) { outcome(peer, requestId, false, "ROOM_NOT_FOUND"); return; }
@@ -835,7 +580,7 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void startMatch(Room room) {
-        if (!admissionOpen || draining || room.starting || room.saveState == SaveState.PENDING
+        if (!admission.isAdmissionOpen() || admission.isDraining() || room.starting || room.saveState == SaveState.PENDING
                 || room.saveState == SaveState.FAILED) return;
         List<Peer> pair = new ArrayList<Peer>(room.members.values());
         if (pair.get(0).id.equals(pair.get(1).id)) { invalidate(room, "SELF_MATCH"); return; }
@@ -844,8 +589,9 @@ public final class RenderGameServer implements AutoCloseable {
         room.startEpoch++;
         final int epoch = room.startEpoch;
         final String matchId = room.matchId;
-        final String firstId = pair.get(0).id, secondId = pair.get(1).id;
-        unresolvedMatches.put(matchId, new MatchAttempt(matchId, room, firstId, secondId));
+        final String firstId = pair.get(0).id;
+        final String secondId = pair.get(1).id;
+        unresolvedMatches.put(matchId, new MatchAttempt(matchId, room));
         for (Peer member : pair) room.ready.put(member.id, Boolean.FALSE);
         room.version++;
         broadcastRoomState(room);
@@ -860,12 +606,7 @@ public final class RenderGameServer implements AutoCloseable {
 
     private void registerMatch(Room room, List<Peer> pair, int epoch, String matchId,
                                String firstId, String secondId, int attempt) {
-        MatchRecord record = null;
-        try { record = store.beginMatch(matchId, runId, RULES_VERSION, firstId, secondId); }
-        catch (Exception uncertain) {
-            record = lookupMatch(matchId);
-        }
-        final MatchRecord saved = record;
+        final MatchRecord saved = persistence.begin(matchId, firstId, secondId);
         try {
             roomsExecutor.execute(() -> afterRegister(room, pair, epoch, matchId, firstId, secondId, attempt, saved));
         } catch (RejectedExecutionException ignored) { /* 서버 종료 중이면 다음 임대 소유자가 정산한다. */ }
@@ -894,12 +635,6 @@ public final class RenderGameServer implements AutoCloseable {
         }
     }
 
-    /** 저장 호출 결과가 불확실할 때 실제 저장 상태를 다시 읽는다. 읽기도 실패하면 null이다. */
-    private MatchRecord lookupMatch(String matchId) {
-        try { return store.getMatch(matchId); }
-        catch (Exception stillUncertain) { return null; }
-    }
-
     private static long retryDelaySeconds(int attempt) {
         return Math.min(10, 1 << attempt);
     }
@@ -913,30 +648,24 @@ public final class RenderGameServer implements AutoCloseable {
     private void reconcileAbandonedStart(String matchId, int attempt) {
         try {
             persistenceExecutor.execute(() -> {
-                MatchRecord record = null;
-                try { record = store.getMatch(matchId); }
-                catch (Exception uncertain) { }
-                if (record != null && record.getStatus() == MatchRecord.Status.RUNNING) {
+                MatchRecord matchRecord = persistence.lookup(matchId);
+                if (matchRecord != null && matchRecord.getStatus() == MatchRecord.Status.RUNNING) {
                     settleVoid(matchId, "START_CANCELLED", 0);
-                } else if (record != null) {
+                } else if (matchRecord != null) {
                     try { roomsExecutor.execute(() -> unresolvedMatches.remove(matchId)); }
-                    catch (RejectedExecutionException ignored) { }
+                    catch (RejectedExecutionException ignored) { /* 서버 종료 시에는 다음 임대 소유자가 정산한다. */ }
                 } else if (attempt < 5 && !closed.get()) {
                     try { roomsExecutor.schedule(() -> reconcileAbandonedStart(matchId, attempt + 1),
-                            Math.min(10, 1 << attempt), TimeUnit.SECONDS); }
-                    catch (RejectedExecutionException ignored) { }
+                            retryDelaySeconds(attempt), TimeUnit.SECONDS); }
+                    catch (RejectedExecutionException ignored) { /* 종료 중이면 다음 임대 소유자가 재시도한다. */ }
                 }
             });
-        } catch (RejectedExecutionException ignored) { }
+        } catch (RejectedExecutionException ignored) { /* 서버 종료 시에는 다음 임대 소유자가 정산한다. */ }
     }
 
-    private void started(Room room, List<Peer> pair, int epoch, String matchId, MatchRecord record) {
-        if (record == null) {
-            if (room.startEpoch == epoch) failUncertainStart(room, pair);
-            return;
-        }
-        if (!canStart(room, pair, epoch, matchId, record)) {
-            cancelStart(room, pair, epoch, matchId, record);
+    private void started(Room room, List<Peer> pair, int epoch, String matchId, MatchRecord matchRecord) {
+        if (!canStart(room, pair, epoch, matchId, matchRecord)) {
+            cancelStart(room, pair, epoch, matchId, matchRecord);
             return;
         }
         List<ParticipantSpec> specs = Arrays.asList(new ParticipantSpec(pair.get(0).id,
@@ -966,14 +695,14 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     /** 등록이 끝난 사이 방·참가자·접수 상태가 그대로일 때만 전투를 연다. */
-    private boolean canStart(Room room, List<Peer> pair, int epoch, String matchId, MatchRecord record) {
-        return record.getStatus() == MatchRecord.Status.RUNNING && room.startEpoch == epoch
+    private boolean canStart(Room room, List<Peer> pair, int epoch, String matchId, MatchRecord matchRecord) {
+        return matchRecord.getStatus() == MatchRecord.Status.RUNNING && room.startEpoch == epoch
                 && room.starting && matchId.equals(room.matchId) && allPresent(room, pair)
-                && admissionOpen && !draining;
+                && admission.isAdmissionOpen() && !admission.isDraining();
     }
 
-    private void cancelStart(Room room, List<Peer> pair, int epoch, String matchId, MatchRecord record) {
-        if (record.getStatus() == MatchRecord.Status.RUNNING) compensateStart(matchId);
+    private void cancelStart(Room room, List<Peer> pair, int epoch, String matchId, MatchRecord matchRecord) {
+        if (matchRecord.getStatus() == MatchRecord.Status.RUNNING) compensateStart(matchId);
         else unresolvedMatches.remove(matchId);
         if (room.startEpoch != epoch) return;
         room.starting = false;
@@ -999,7 +728,7 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void handleIntent(Peer peer, WireRequest request) {
-        if (!leaseOwned) { outcome(peer, request.getRequestId(), false, ADMISSION_CLOSED); return; }
+        if (!admission.isLeaseOwned()) { outcome(peer, request.getRequestId(), false, ADMISSION_CLOSED); return; }
         Room room = peer.room;
         if (room == null) { outcome(peer, request.getRequestId(), false, NOT_IN_ROOM); return; }
         if (room.matchId == null || !room.matchId.equals(request.getMatchId())) {
@@ -1050,30 +779,32 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void settleFinal(Room room, int attempt) {
-        final String matchId = room.matchId, winner = room.finalWinner, reason = room.finalReason;
+        final String matchId = room.matchId;
+        final String winner = room.finalWinner;
+        final String reason = room.finalReason;
         try {
             persistenceExecutor.execute(() -> {
-                MatchRecord saved = null;
-                try { saved = store.finishMatch(matchId, runId, winner, reason); }
-                catch (Exception uncertain) {
-                    saved = lookupMatch(matchId);
+                final MatchRecord matchRecord = persistence.finish(matchId, winner, reason);
+                try {
+                    roomsExecutor.execute(() -> applyFinalResult(room, matchId, winner, attempt, matchRecord));
+                } catch (RejectedExecutionException unavailable) {
+                    // Close may have drained the room queue; its final settlement will retry by match ID.
+                    if (!closed.get()) throw unavailable;
                 }
-                final MatchRecord record = saved;
-                roomsExecutor.execute(() -> applyFinalResult(room, matchId, winner, attempt, record));
             });
         } catch (RejectedExecutionException full) {
             markSaveFailed(room);
         }
     }
 
-    private void applyFinalResult(Room room, String matchId, String winner, int attempt, MatchRecord record) {
+    private void applyFinalResult(Room room, String matchId, String winner, int attempt, MatchRecord matchRecord) {
         if (!matchId.equals(room.matchId) || room.saveState != SaveState.PENDING) return;
-        if (record != null && record.getStatus() == MatchRecord.Status.FINALIZED
-                && winner.equals(record.getWinnerUserId())) {
+        if (matchRecord != null && matchRecord.getStatus() == MatchRecord.Status.FINALIZED
+                && winner.equals(matchRecord.getWinnerUserId())) {
             room.saveState = SaveState.SAVED;
             unresolvedMatches.remove(matchId);
             broadcastSave(room, "SAVED");
-        } else if (record != null && record.getStatus() == MatchRecord.Status.VOID) {
+        } else if (matchRecord != null && matchRecord.getStatus() == MatchRecord.Status.VOID) {
             markVoided(room);
             unresolvedMatches.remove(matchId);
         } else if (attempt < 5) {
@@ -1112,20 +843,15 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void settleVoid(String matchId, String reason, int attempt) {
-        MatchRecord saved = null;
-        try { saved = store.voidMatch(matchId, runId, reason); }
-        catch (Exception uncertain) {
-            saved = lookupMatch(matchId);
-        }
-        final MatchRecord record = saved;
+        final MatchRecord matchRecord = persistence.voidMatch(matchId, reason);
         try {
-            roomsExecutor.execute(() -> applyVoidResult(matchId, reason, attempt, record));
+            roomsExecutor.execute(() -> applyVoidResult(matchId, reason, attempt, matchRecord));
         } catch (RejectedExecutionException ignored) { /* 서버 종료 중이면 다음 임대 소유자가 정산한다. */ }
     }
 
-    private void applyVoidResult(String matchId, String reason, int attempt, MatchRecord record) {
+    private void applyVoidResult(String matchId, String reason, int attempt, MatchRecord matchRecord) {
         Room room = findCurrentRoom(matchId);
-        MatchRecord.Status status = record == null ? null : record.getStatus();
+        MatchRecord.Status status = matchRecord == null ? null : matchRecord.getStatus();
         if (status == MatchRecord.Status.VOID) {
             unresolvedMatches.remove(matchId);
             if (room != null) markVoided(room);
@@ -1313,7 +1039,7 @@ public final class RenderGameServer implements AutoCloseable {
             channel.close();
             if (!closed.get()) {
                 try { roomsExecutor.execute(() -> removeFromRoom(this, false)); }
-                catch (RejectedExecutionException ignored) { }
+                catch (RejectedExecutionException ignored) { /* 서버 종료 중에는 방 큐도 종료되어 있다. */ }
             }
         }
 
@@ -1341,104 +1067,79 @@ public final class RenderGameServer implements AutoCloseable {
     private static final class MatchAttempt {
         private final String matchId;
         private final Room room;
-        private final String firstUserId;
-        private final String secondUserId;
         private BattleManager battle;
-        private String winnerId;
-        private String reason;
-        private MatchAttempt(String matchId, Room room, String firstUserId, String secondUserId) {
+        private volatile String winnerId;
+        private volatile String reason;
+        private MatchAttempt(String matchId, Room room) {
             this.matchId = matchId;
             this.room = room;
-            this.firstUserId = firstUserId;
-            this.secondUserId = secondUserId;
-        }
-    }
-
-    private static final class CloseSettlement {
-        private final String matchId;
-        private final String winnerId;
-        private final String reason;
-        private CloseSettlement(String matchId, String winnerId, String reason) {
-            this.matchId = matchId;
-            this.winnerId = winnerId;
-            this.reason = reason;
         }
     }
 
     @Override public synchronized void close() {
         if (!closed.compareAndSet(false, true)) return;
+        // Cloud Run allows roughly ten seconds after SIGTERM; leave time for launcher cleanup.
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-        admissionOpen = false;
-        draining = true;
-        leaseExecutor.shutdownNow();
+        admission.close();
+        // A confirmed lease fence can call close() on the lease worker itself.
+        leaseExecutor.shutdown();
         Channel serverChannel = listener;
         if (serverChannel != null) serverChannel.close();
-        for (Channel channel : sockets.keySet()) channel.close();
-        List<String> pendingIds = queueShutdownSettlements();
+        // A barrier lets already-queued player actions set their winner before the snapshot.
+        CountDownLatch roomBarrier = new CountDownLatch(1);
+        boolean reachedBarrier = false;
+        try {
+            roomsExecutor.execute(roomBarrier::countDown);
+            long left = Math.min(TimeUnit.SECONDS.toNanos(3), deadline - System.nanoTime());
+            reachedBarrier = left > 0 && roomBarrier.await(left, TimeUnit.NANOSECONDS);
+        } catch (RejectedExecutionException stopped) {
+            reachedBarrier = roomsExecutor.isTerminated();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
         roomsExecutor.shutdown();
+        // On Java 8, disabling delayed tasks at shutdown also cancels queued execute tasks.
+        // Cancel only future retries and timers; keep immediate player actions.
+        for (Runnable queued : roomsExecutor.getQueue()) {
+            if (queued instanceof ScheduledFuture
+                    && ((ScheduledFuture<?>) queued).getDelay(TimeUnit.NANOSECONDS) > 0) {
+                ((ScheduledFuture<?>) queued).cancel(false);
+            }
+        }
+        boolean roomsDrained = reachedBarrier && awaitUntil(roomsExecutor, deadline, 1);
+        // Closing a child socket marks its peer disconnected. Do this only after every
+        // accepted room action has run, or a queued leave/forfeit would be skipped.
+        for (Channel channel : sockets.keySet()) channel.close();
         authExecutor.shutdown();
+        // All begin/finish/void RPCs must finish before the shutdown settlement starts.
         persistenceExecutor.shutdown();
-        awaitPersistence(deadline, pendingIds);
+        // Reserve two seconds of the close budget for final settlements.
+        boolean persisted = persistence.awaitPendingWrites(deadline - TimeUnit.SECONDS.toNanos(2));
+        List<RankedMatchPersistence.Settlement> settlements =
+                new ArrayList<RankedMatchPersistence.Settlement>();
+        for (MatchAttempt attempt : unresolvedMatches.values()) {
+            settlements.add(new RankedMatchPersistence.Settlement(
+                    attempt.matchId, attempt.winnerId, attempt.reason));
+        }
+        if (roomsDrained && persisted && System.nanoTime() < deadline) {
+            persistence.settleOnShutdown(settlements, deadline);
+        } else if (!settlements.isEmpty()) {
+            // A replacement lease owner or an operator must reconcile uncertain results.
+            RankedMatchPersistence.logIncompleteDrain(roomsDrained, persisted, settlements);
+        }
         if (boss != null) boss.shutdownGracefully(0, 1, TimeUnit.SECONDS);
         if (workers != null) workers.shutdownGracefully(0, 1, TimeUnit.SECONDS);
         stopped.countDown();
     }
 
-    /** 방 큐에서 미정산 경기를 모아 저장 큐에 넣고, 넣은 경기 ID를 돌려준다. */
-    private List<String> queueShutdownSettlements() {
-        List<String> pendingIds = new ArrayList<String>();
-        try {
-            java.util.concurrent.Future<List<CloseSettlement>> pending = roomsExecutor.submit(() -> {
-                List<CloseSettlement> settlements = new ArrayList<CloseSettlement>();
-                for (MatchAttempt attempt : unresolvedMatches.values()) {
-                    settlements.add(new CloseSettlement(attempt.matchId, attempt.winnerId,
-                            attempt.reason == null ? SERVER_STOPPED : attempt.reason));
-                }
-                return settlements;
-            });
-            for (CloseSettlement settlement : pending.get(1, TimeUnit.SECONDS)) {
-                pendingIds.add(settlement.matchId);
-                queueShutdownSettlement(settlement);
-            }
-        } catch (Exception unavailable) {
-            LOG.log(Level.WARNING, "Could not enumerate shutdown settlements; lease takeover must reconcile", unavailable);
+    private static boolean awaitUntil(ExecutorService executor, long deadline, int maxSeconds) {
+        long left = Math.min(TimeUnit.SECONDS.toNanos(maxSeconds), deadline - System.nanoTime());
+        if (left <= 0) return executor.isTerminated();
+        try { return executor.awaitTermination(left, TimeUnit.NANOSECONDS); }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
         }
-        return pendingIds;
-    }
-
-    private void queueShutdownSettlement(CloseSettlement settlement) {
-        try {
-            persistenceExecutor.execute(() -> settleOnShutdown(settlement));
-        } catch (RejectedExecutionException full) {
-            LOG.warning("Shutdown settlement queue full for match " + settlement.matchId);
-        }
-    }
-
-    /** 승자가 정해진 경기는 결과를 확정하고, 그렇지 않은 경기는 서버 정지로 무효 처리한다. */
-    private void settleOnShutdown(CloseSettlement settlement) {
-        try {
-            if (settlement.winnerId == null) {
-                store.voidMatch(settlement.matchId, runId, SERVER_STOPPED);
-            } else {
-                store.finishMatch(settlement.matchId, runId, settlement.winnerId, settlement.reason);
-            }
-        } catch (Exception failure) {
-            // The next lease owner reconciles persistent RUNNING rows.
-            LOG.log(Level.WARNING, "Shutdown settlement pending for match "
-                    + settlement.matchId, failure);
-        }
-    }
-
-    private void awaitPersistence(long deadline, List<String> pendingIds) {
-        try {
-            long remaining = Math.max(0L, deadline - System.nanoTime());
-            if (!persistenceExecutor.awaitTermination(remaining, TimeUnit.NANOSECONDS)) {
-                LOG.warning("Shutdown deadline reached with pending persistence; next lease owner must reconcile"
-                        + " matchIds=" + pendingIds);
-                persistenceExecutor.shutdownNow();
-            }
-        }
-        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
     }
 
     private static Thread daemon(Runnable task, String name) {
@@ -1447,75 +1148,9 @@ public final class RenderGameServer implements AutoCloseable {
         return thread;
     }
 
-    public static void main(String[] args) throws Exception {
-        if (args.length != 0) throw new IllegalArgumentException("Usage: RenderGameServer");
-        String configured = System.getenv("PORT");
-        int port = configured == null || configured.trim().isEmpty() ? 10000 : Integer.parseInt(configured);
-        String backend = backendFromEnvironment();
-        int maxWebSocketConnections = environmentInt("TETRIS_MAX_WS_CONNECTIONS",
-                DEFAULT_MAX_WS_CONNECTIONS);
-        int maxPendingAuth = environmentInt("TETRIS_MAX_PENDING_AUTH", DEFAULT_MAX_PENDING_AUTH);
-        String adminToken = System.getenv("TETRIS_ADMIN_TOKEN");
-        if (adminToken == null || adminToken.isEmpty()) adminToken = System.getenv("RENDER_ADMIN_TOKEN");
-        FirebaseServerContext firebase = null;
-        try {
-            TokenVerifier verifier;
-            RankedMatchStore store;
-            if (BACKEND_FIREBASE.equals(backend)) {
-                firebase = FirebaseServerContext.fromEnvironment();
-                verifier = new FirebaseTokenVerifier(firebase.getAuth(), firebase.getFirestore());
-                store = new FirestoreRankedMatchStore(firebase.getFirestore(), firebase.getAuth());
-            } else {
-                SupabaseConfig config = SupabaseConfig.fromEnvironment();
-                verifier = new SupabaseTokenVerifier(config);
-                store = new SupabaseRankedMatchStore(config);
-            }
-            RenderGameServer server = new RenderGameServer(verifier, store, adminToken, port,
-                    maxWebSocketConnections, maxPendingAuth);
-            runUntilStopped(server, firebase, backend);
-        } catch (Exception startupFailure) {
-            if (firebase != null) {
-                try { firebase.close(); }
-                catch (Exception cleanupFailure) { startupFailure.addSuppressed(cleanupFailure); }
-            }
-            throw startupFailure;
-        }
-    }
+    void awaitStop() throws InterruptedException { stopped.await(); }
 
-    /** 기본값은 이전 Supabase 환경이며 firebase 또는 supabase만 허용한다. */
-    private static String backendFromEnvironment() {
-        String backend = System.getenv("TETRIS_BACKEND");
-        if (backend == null || backend.trim().isEmpty()) backend = BACKEND_SUPABASE;
-        backend = backend.trim().toLowerCase(java.util.Locale.ROOT);
-        if (!BACKEND_FIREBASE.equals(backend) && !BACKEND_SUPABASE.equals(backend)) {
-            throw new IllegalArgumentException("TETRIS_BACKEND must be firebase or supabase");
-        }
-        return backend;
-    }
-
-    /** 종료 신호나 정상 종료 어느 쪽이든 서버와 Firebase 연결을 한 번만 정리한다. */
-    private static void runUntilStopped(RenderGameServer server, FirebaseServerContext context, String backend)
-            throws InterruptedException {
-        AtomicBoolean cleaned = new AtomicBoolean();
-        Runnable cleanup = () -> {
-            server.close();
-            if (context != null && cleaned.compareAndSet(false, true)) {
-                try { context.close(); }
-                catch (Exception failure) { LOG.log(Level.WARNING, "Firebase shutdown failed", failure); }
-            }
-        };
-        Runtime.getRuntime().addShutdownHook(new Thread(cleanup, "ranked-server-shutdown"));
-        try {
-            server.start();
-            System.out.println("Ranked PvP HTTP/WebSocket server listening on 0.0.0.0:" + server.getPort()
-                    + " backend=" + backend + " runId=" + server.getRunId()
-                    + " admission=" + server.isAdmissionOpen());
-            server.stopped.await();
-        } finally { cleanup.run(); }
-    }
-
-    private static int environmentInt(String name, int defaultValue) {
-        String value = System.getenv(name);
-        return value == null || value.trim().isEmpty() ? defaultValue : Integer.parseInt(value.trim());
+    public static void main(String[] args) throws IOException, InterruptedException {
+        ServerLauncher.run(args);
     }
 }

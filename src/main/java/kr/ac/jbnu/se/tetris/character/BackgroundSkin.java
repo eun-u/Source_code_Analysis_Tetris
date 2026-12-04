@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.app;
+package kr.ac.jbnu.se.tetris.character;
 
 /** A purchased background theme. The winter pack changes lobby and story battle scenery only. */
 public enum BackgroundSkin {

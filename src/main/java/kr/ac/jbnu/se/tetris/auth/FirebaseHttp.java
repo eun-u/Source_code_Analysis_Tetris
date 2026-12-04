@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.firebase;
+package kr.ac.jbnu.se.tetris.auth;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -9,7 +9,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import kr.ac.jbnu.se.tetris.auth.AuthException;
+import kr.ac.jbnu.se.tetris.firebase.FirebaseConfig;
 
 /** Bounded Auth REST transport for the desktop; requests run outside the Swing EDT. */
 public final class FirebaseHttp {

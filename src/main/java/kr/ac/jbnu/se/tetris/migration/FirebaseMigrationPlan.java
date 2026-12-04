@@ -222,7 +222,8 @@ public final class FirebaseMigrationPlan {
                 if (STATE_STOPPED.equals(state) && stopped == null)
                     throw new IOException("Stopped run has no timestamp");
                 runs.put(id, fields(STATE, STATE_STOPPED, CREATED_AT_MILLIS, created,
-                        STOPPED_AT_MILLIS, stopped == null ? exported : stopped, MIGRATION_DIGEST, digest));
+                        STOPPED_AT_MILLIS, stopped == null ? Long.valueOf(exported) : stopped,
+                        MIGRATION_DIGEST, digest));
             }
         }
 
@@ -250,10 +251,7 @@ public final class FirebaseMigrationPlan {
             String second = id(row, "second_user_id");
             String status = required(row, "status");
             String rules = required(row, "rules_version");
-            if (!runs.containsKey(runId) || !byUid.containsKey(first) || !byUid.containsKey(second)
-                    || first.equals(second) || rules.length() > 100 || matches.containsKey(matchId)
-                    || !(MATCH_FINALIZED.equals(status) || MATCH_VOID.equals(status)))
-                throw new IOException("Invalid, running, or duplicate match");
+            validateMatchHeader(matchId, runId, first, second, rules, status);
             JsonObject[] pair = participants.remove(matchId);
             if (pair == null || pair[0] == null || pair[1] == null
                     || !first.equals(id(pair[0], COL_USER_ID)) || !second.equals(id(pair[1], COL_USER_ID)))
@@ -281,6 +279,14 @@ public final class FirebaseMigrationPlan {
                     FIRST_RATING_BEFORE, ratings.firstBefore, FIRST_RATING_AFTER, ratings.firstAfter,
                     SECOND_RATING_BEFORE, ratings.secondBefore, SECOND_RATING_AFTER, ratings.secondAfter,
                     MIGRATION_DIGEST, digest));
+        }
+
+        private void validateMatchHeader(String matchId, String runId, String first, String second,
+                String rules, String status) throws IOException {
+            if (!runs.containsKey(runId) || !byUid.containsKey(first) || !byUid.containsKey(second)
+                    || first.equals(second) || rules.length() > 100 || matches.containsKey(matchId)
+                    || !(MATCH_FINALIZED.equals(status) || MATCH_VOID.equals(status)))
+                throw new IOException("Invalid, running, or duplicate match");
         }
 
         void verifyPlayerTotals() throws IOException {

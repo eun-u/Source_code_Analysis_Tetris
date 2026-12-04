@@ -20,7 +20,7 @@ public final class LocalGameSessionTest {
         try {
             new LocalGameSession(null, 1);
             throw new AssertionError("null local mode must be rejected");
-        } catch (IllegalArgumentException expected) { }
+        } catch (IllegalArgumentException expected) { /* 잘못된 모드를 거부한 것이 성공 조건. */ }
     }
 
     private static void sameSeedReplaysSameGame() {

@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.network;
+package kr.ac.jbnu.se.tetris.network.protocol;
 
 import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.ByteBufUtil;
@@ -14,14 +14,12 @@ import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpClientCodec;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpResponseStatus;
-import io.netty.handler.codec.http.websocketx.BinaryWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.CloseWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.PingWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.PongWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.WebSocketClientHandshaker;
 import io.netty.handler.codec.http.websocketx.WebSocketClientHandshakerFactory;
-import io.netty.handler.codec.http.websocketx.WebSocketFrame;
 import io.netty.handler.codec.http.websocketx.WebSocketFrameAggregator;
 import io.netty.handler.codec.http.websocketx.WebSocketVersion;
 import io.netty.handler.ssl.SslContext;
@@ -44,8 +42,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.net.ssl.SSLParameters;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
-import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
-import kr.ac.jbnu.se.tetris.network.protocol.WireRequest;
+import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
+import kr.ac.jbnu.se.tetris.network.NetworkClient;
+import kr.ac.jbnu.se.tetris.network.NetworkListener;
+import kr.ac.jbnu.se.tetris.network.NetworkSubscription;
+import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
+import kr.ac.jbnu.se.tetris.network.RoomCommand;
+import kr.ac.jbnu.se.tetris.network.RoomState;
 
 /** The same game protocol over authenticated WebSocket text messages. */
 public final class WebSocketNetworkClient implements NetworkClient {
@@ -150,7 +153,10 @@ public final class WebSocketNetworkClient implements NetworkClient {
                 attempt.finish(HANDSHAKE_TIMEOUT, true, false);
             }
             if (attempt.success) drain();
-        } catch (Exception error) {
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            attempt.finish(CONNECTION_FAILED, true, false);
+        } catch (IOException | RuntimeException error) {
             attempt.finish(CONNECTION_FAILED, true, false);
         } finally {
             // 성공한 연결의 채널과 이벤트 루프는 연결 수명 동안 유지해야 하므로 실패한 시도만 정리한다.
@@ -407,7 +413,8 @@ public final class WebSocketNetworkClient implements NetworkClient {
         try { callbacks.execute(terminal); }
         catch (RejectedExecutionException overflow) {
             callbacks.getQueue().poll();
-            try { callbacks.execute(terminal); } catch (RejectedExecutionException ignored) { }
+            try { callbacks.execute(terminal); }
+            catch (RejectedExecutionException ignored) { /* 종료 중인 콜백 큐의 포화 시 추가 전달은 불가능하다. */ }
         }
         callbacks.shutdown();
     }

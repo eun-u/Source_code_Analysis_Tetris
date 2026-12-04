@@ -6,6 +6,7 @@ import java.nio.file.*;
 import java.util.*;
 import javax.swing.SwingUtilities;
 import kr.ac.jbnu.se.tetris.story.*;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 /** 저장 재진입과 중복 보상, 손상 세이브 거절을 확인한다. */
 public final class PlayerSaveStoreTest {
@@ -27,6 +28,11 @@ public final class PlayerSaveStoreTest {
             assert replayed.getCoins() == afterFirst.getCoins() + 6
                     && replayed.getCleared().equals(afterFirst.getCleared());
             assert afterFirst.withCoins(0) == afterFirst;
+            PlayerSaveStore.Data winter = initial.withFirstClear(first, 300)
+                    .withPurchasedBackgroundSkin(BackgroundSkin.WINTER.getId());
+            PlayerSaveStore.Data winterReward = winter.withCoins(6);
+            assert winterReward.getOwnedBackgroundSkins().equals(winter.getOwnedBackgroundSkins());
+            assert winterReward.getEquippedBackgroundSkin().equals(BackgroundSkin.WINTER.getId());
             PlayerSaveStore.Data afterSecond = afterFirst.withFirstClear(second, 50);
             store.save(afterSecond);
             PlayerSaveStore.Data reloaded = store.load();
@@ -82,7 +88,8 @@ public final class PlayerSaveStoreTest {
         public void close() throws IOException {
             try (java.util.stream.Stream<Path> files = Files.walk(path)) {
                 files.sorted(Comparator.reverseOrder()).forEach(file -> {
-                    try { Files.deleteIfExists(file); } catch (IOException ignored) { }
+                    try { Files.deleteIfExists(file); }
+                    catch (IOException failed) { throw new java.io.UncheckedIOException(failed); }
                 });
             }
         }

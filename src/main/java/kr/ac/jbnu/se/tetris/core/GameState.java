@@ -28,31 +28,6 @@ public final class GameState {
     private final int pendingGarbageLines;
 
     GameState(String actorId, long version, long tick, Status status, BoardState board,
-              Piece activePiece, int pieceX, int pieceY, int linesCleared, boolean awaitingSpawn) {
-        this(actorId, version, tick, status, board, activePiece, pieceX, pieceY,
-                linesCleared, awaitingSpawn, PieceType.EMPTY, false,
-                Collections.<PieceType>emptyList(), -1, -1, 0);
-    }
-
-    GameState(String actorId, long version, long tick, Status status, BoardState board,
-              Piece activePiece, int pieceX, int pieceY, int linesCleared, boolean awaitingSpawn,
-              PieceType holdPiece, boolean canHold, List<PieceType> nextPieces,
-              int ghostY, int combo, int pendingGarbageLines) {
-        this(actorId, version, tick, status, board, activePiece, pieceX, pieceY,
-                linesCleared, awaitingSpawn, holdPiece, canHold, nextPieces, ghostY,
-                combo, pendingGarbageLines, null);
-    }
-
-    GameState(String actorId, long version, long tick, Status status, BoardState board,
-              Piece activePiece, int pieceX, int pieceY, int linesCleared, boolean awaitingSpawn,
-              PieceType holdPiece, boolean canHold, List<PieceType> nextPieces,
-              int ghostY, int combo, int pendingGarbageLines, String holdItemId) {
-        this(actorId, version, tick, status, board, activePiece, pieceX, pieceY,
-                linesCleared, awaitingSpawn, holdPiece, canHold, nextPieces, ghostY, combo,
-                pendingGarbageLines, holdItemId, holdItemId == null ? -1 : 0);
-    }
-
-    GameState(String actorId, long version, long tick, Status status, BoardState board,
               Piece activePiece, int pieceX, int pieceY, int linesCleared, boolean awaitingSpawn,
               PieceType holdPiece, boolean canHold, List<PieceType> nextPieces,
               int ghostY, int combo, int pendingGarbageLines, String holdItemId, int holdOreCellIndex) {

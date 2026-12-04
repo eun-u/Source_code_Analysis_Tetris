@@ -17,7 +17,8 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
 /** 엔진 스냅샷을 픽셀 격자에 그리는 화면 전용 보드. */
 public class Board extends JPanel {
     private static final long serialVersionUID = 1L;
-    private static final int COLUMNS = 10, ROWS = 22;
+    private static final int COLUMNS = 10;
+    private static final int ROWS = 22;
     private static final Color EMPTY = new Color(0x293039);
     private static final Color GRID = new Color(0x414B55);
     private static final Color PLAYER_FRAME = new Color(0xB3BCC4);
@@ -29,8 +30,15 @@ public class Board extends JPanel {
     private transient Consumer<Integer> itemHandler;
     private String overlayText;
     private final boolean keyboardEnabled;
-    private long placementAt, clearAt, garbageAt, attackAt, hitAt;
-    private int effectX, effectY, clearCount, clearCombo;
+    private long placementAt;
+    private long clearAt;
+    private long garbageAt;
+    private long attackAt;
+    private long hitAt;
+    private int effectX;
+    private int effectY;
+    private int clearCount;
+    private int clearCombo;
     private boolean perfectClear;
     private transient Piece effectPiece;
     private boolean automaticEffects = true;
@@ -38,8 +46,9 @@ public class Board extends JPanel {
     private boolean lineClearCalloutEnabled = true;
     private final Timer effects = new Timer(33, event -> {
         long latest = Math.max(Math.max(placementAt, clearAt), Math.max(garbageAt, Math.max(attackAt, hitAt)));
-        if (!isShowing() || System.currentTimeMillis() - latest > 1000)
+        if (!isShowing() || System.currentTimeMillis() - latest > 1000) {
             ((Timer) event.getSource()).stop();
+        }
         repaint();
     });
     private final Map<Integer, Runnable> keyActions = new LinkedHashMap<Integer, Runnable>();
@@ -117,12 +126,18 @@ public class Board extends JPanel {
         clearCount = Math.max(1, count); clearCombo = combo; perfectClear = perfect;
         clearAt = System.currentTimeMillis(); animate();
     }
-    public void showGarbage(int count) { garbageAt = System.currentTimeMillis(); animate(); }
+    public void showGarbage() { garbageAt = System.currentTimeMillis(); animate(); }
     /** 공격이 실제 피해로 이어질 때 보드의 무대 쪽 가장자리가 발광한다. */
     public void showAttack() { attackAt = System.currentTimeMillis(); animate(); }
     /** 피격을 테트리스 보드에서도 즉시 알아차릴 수 있도록 짧게 반응한다. */
     public void showHit() { hitAt = System.currentTimeMillis(); animate(); }
-    private void animate() { if (isShowing()) effects.start(); repaint(); }
+    /** 화면에 보일 때만 이펙트 타이머를 돌리고, 다시 그리기는 항상 요청한다. */
+    private void animate() {
+        if (isShowing()) {
+            effects.start();
+        }
+        repaint();
+    }
     public void setInputHandlers(Consumer<GameAction.Type> input, Runnable pause) {
         inputHandler = input;
         pauseHandler = pause;
@@ -168,8 +183,10 @@ public class Board extends JPanel {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             translateForImpact(g);
             int cell = Math.max(1, Math.min(getWidth() / COLUMNS, getHeight() / ROWS));
-            int width = cell * COLUMNS, height = cell * ROWS;
-            int left = (getWidth() - width) / 2, top = (getHeight() - height) / 2;
+            int width = cell * COLUMNS;
+            int height = cell * ROWS;
+            int left = (getWidth() - width) / 2;
+            int top = (getHeight() - height) / 2;
             paintGrid(g, left, top, cell, width, height);
             paintBlocks(g, left, top, cell);
             g.setColor(keyboardEnabled ? PLAYER_FRAME : ENEMY_FRAME);
@@ -182,7 +199,8 @@ public class Board extends JPanel {
     private void translateForImpact(Graphics2D g) {
         // 가비지와 피격은 원래와 같은 시간·진폭으로 보드를 흔든다.
         long now = System.currentTimeMillis();
-        long garbageAge = now - garbageAt, hitAge = now - hitAt;
+        long garbageAge = now - garbageAt;
+        long hitAge = now - hitAt;
         if (garbageAt > 0 && garbageAge >= 0 && garbageAge < 280
                 || hitAt > 0 && hitAge >= 0 && hitAge < 240) {
             long age = garbageAt > hitAt ? garbageAge : hitAge;
@@ -217,14 +235,16 @@ public class Board extends JPanel {
     }
     private void paintGhostPiece(Graphics2D g, int left, int top, int cell, BoardState board, Piece piece) {
         for (int i = 0; i < 4; i++) {
-            int x = state.getPieceX() + piece.x(i), y = state.getGhostY() - piece.y(i);
+            int x = state.getPieceX() + piece.x(i);
+            int y = state.getGhostY() - piece.y(i);
             if (x >= 0 && x < COLUMNS && y >= 0 && y < ROWS && board.getCell(x, y) == PieceType.EMPTY)
                 drawCell(g, left, top, cell, x, y, piece.getType(), true, piece.hasOreAt(i));
         }
     }
     private void paintActivePiece(Graphics2D g, int left, int top, int cell, Piece piece) {
         for (int i = 0; i < 4; i++) {
-            int x = state.getPieceX() + piece.x(i), y = state.getPieceY() - piece.y(i);
+            int x = state.getPieceX() + piece.x(i);
+            int y = state.getPieceY() - piece.y(i);
             if (x >= 0 && x < COLUMNS && y >= 0 && y < ROWS)
                 drawCell(g, left, top, cell, x, y, piece.getType(), false, piece.hasOreAt(i));
         }
@@ -236,8 +256,8 @@ public class Board extends JPanel {
         g.fillRect(left, top, width, height);
         g.setColor(Color.WHITE);
         g.setFont(UniversityPixelTheme.font(Math.max(14, cell), Font.BOLD));
-        String label = overlayText != null ? overlayText
-                : state.getStatus() == GameState.Status.PAUSED ? "PAUSED" : "GAME OVER";
+        String label = overlayText;
+        if (label == null) label = state.getStatus() == GameState.Status.PAUSED ? "PAUSED" : "GAME OVER";
         g.drawString(label, left + (width - g.getFontMetrics().stringWidth(label)) / 2, top + height / 2);
     }
     private void paintEffects(Graphics2D g, int left, int top, int cell, int width, int height) {
@@ -334,7 +354,8 @@ public class Board extends JPanel {
     }
     private static void drawCell(Graphics2D g, int left, int top, int size, int x, int y,
                                  PieceType type, boolean ghost, boolean ore) {
-        int px = left + x * size, py = top + (ROWS - 1 - y) * size;
+        int px = left + x * size;
+        int py = top + (ROWS - 1 - y) * size;
         ConcreteBlockSkin.paint(g, px, py, size, type, ghost, ore);
     }
 

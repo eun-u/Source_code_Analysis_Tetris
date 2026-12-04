@@ -3,6 +3,7 @@ package kr.ac.jbnu.se.tetris.story;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 import kr.ac.jbnu.se.tetris.battle.BattleResult;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 
@@ -67,12 +68,8 @@ public final class StoryProgressService {
         if (!getCampaignProgress().isEncounterUnlocked(stageId, tier)) {
             throw new IllegalStateException("Encounter is locked: " + stageId + "/" + tier);
         }
-        for (MonsterSpec monster : catalog.getStage(stageId).getEncounters()) {
-            if (monster.getTier() == tier) {
-                return begin(stageId, monster, runId, localParticipantId, monsterParticipantId);
-            }
-        }
-        throw new IllegalArgumentException("Unknown encounter tier: " + tier);
+        return beginMatching(stageId, monster -> monster.getTier() == tier,
+                "Unknown encounter tier: " + tier, runId, localParticipantId, monsterParticipantId);
     }
 
     /** 3×3 캠페인의 특정 레벨을 ID로 선택한다. 같은 Elite 패턴도 독립적으로 해금된다. */
@@ -81,12 +78,18 @@ public final class StoryProgressService {
         if (!getCampaignProgress().isEncounterUnlocked(stageId, encounterId)) {
             throw new IllegalStateException("Encounter is locked: " + stageId + "/" + encounterId);
         }
+        return beginMatching(stageId, monster -> monster.getId().equals(encounterId),
+                "Unknown encounter ID: " + encounterId, runId, localParticipantId, monsterParticipantId);
+    }
+
+    private EncounterRun beginMatching(String stageId, Predicate<MonsterSpec> matches, String missing,
+                                       String runId, String localParticipantId, String monsterParticipantId) {
         for (MonsterSpec monster : catalog.getStage(stageId).getEncounters()) {
-            if (monster.getId().equals(encounterId)) {
+            if (matches.test(monster)) {
                 return begin(stageId, monster, runId, localParticipantId, monsterParticipantId);
             }
         }
-        throw new IllegalArgumentException("Unknown encounter ID: " + encounterId);
+        throw new IllegalArgumentException(missing);
     }
 
     /** 패배 또는 포기 뒤 같은 상대를 새 전투로 재시작 */

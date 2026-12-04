@@ -70,7 +70,11 @@ public class WaitingRoomPanel extends ScenePanel {
         c.gridx=1;c.weightx=0.1;c.fill=GridBagConstraints.NONE;playerPanel.add(versus,c);
         c.gridx=2;c.weightx=0.45;c.fill=GridBagConstraints.BOTH;playerPanel.add(slot("상대",enemy,CampusArt.BROWN),c);
         boolean ready=mine!=null&&mine.isReady();readyButton.setText(ready?"준비 취소":"준비 완료");
-        if(ready)readyButton.secondary();else readyButton.positive();
+        if (ready) {
+            readyButton.secondary();
+        } else {
+            readyButton.positive();
+        }
         playerPanel.revalidate();playerPanel.repaint();
     }
     private static JPanel slot(String role,PlayerData player,Color edge){
@@ -83,12 +87,21 @@ public class WaitingRoomPanel extends ScenePanel {
         JPanel info=new JPanel();info.setOpaque(false);info.setLayout(new BoxLayout(info,BoxLayout.Y_AXIS));
         String nickname=player==null?"입장 대기 중...":shortName(player.getNickname());
         JLabel user=CampusArt.text(nickname,19,CampusArt.INK);
-        if(player!=null)user.setToolTipText(player.getNickname());
+        if (player != null) {
+            user.setToolTipText(player.getNickname());
+        }
         JLabel character=CampusArt.text(player==null?" ":player.getCharacterName(),13,CampusArt.BROWN);
-        JLabel status=CampusArt.text(player==null?"● WAITING":player.isReady()?"● READY":"● NOT READY",15,
+        String readiness = "● WAITING";
+        if (player != null) readiness = player.isReady() ? "● READY" : "● NOT READY";
+        JLabel status=CampusArt.text(readiness,15,
                 player!=null&&player.isReady()?CampusArt.GREEN:CampusArt.BROWN);
         for(JLabel l:new JLabel[]{user,character,status}){l.setAlignmentX(Component.CENTER_ALIGNMENT);info.add(l);info.add(Box.createVerticalStrut(5));}
         card.add(info,BorderLayout.SOUTH);return card;
     }
-    private static String shortName(String name){if(name==null)return "";return name.length()>14?name.substring(0,8)+"…":name;}
+    private static String shortName(String name) {
+        if (name == null) {
+            return "";
+        }
+        return name.length() > 14 ? name.substring(0, 8) + "…" : name;
+    }
 }

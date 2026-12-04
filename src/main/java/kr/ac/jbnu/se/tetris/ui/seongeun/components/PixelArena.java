@@ -1,37 +1,24 @@
 package kr.ac.jbnu.se.tetris.ui.seongeun.components;
 
 import java.awt.AlphaComposite;
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.awt.Stroke;
 import java.awt.event.HierarchyEvent;
-import java.awt.geom.AffineTransform;
-import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
-import javax.imageio.ImageIO;
 import javax.swing.JComponent;
-import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import kr.ac.jbnu.se.tetris.story.MonsterTier;
+import static kr.ac.jbnu.se.tetris.ui.seongeun.components.ArenaMotion.*;
+import static kr.ac.jbnu.se.tetris.ui.seongeun.components.ArenaPalette.*;
 
 /*
  - 보드 옆 전투 무대. PvE에서는 몬스터, PvP에서는 양쪽 플레이어를 보여 주고
@@ -43,83 +30,67 @@ public final class PixelArena extends JComponent {
     private static final String PLAYER_LABEL = "PLAYER";
     private static final String MONSTER_LABEL = "MONSTER";
 
-    // 스토리 챕터 식별자
-    private static final String CHAPTER_UNIVERSITY = "university";
-    private static final String CHAPTER_GRADUATION = "graduation";
-    private static final String CHAPTER_EMPLOYMENT = "employment";
-
-    // 전투 아이템 식별자
-    private static final String ITEM_DAMAGE_BOOST = "damage_boost";
-    private static final String ITEM_GARBAGE_BOMB = "garbage_bomb";
-    private static final String ITEM_FEVER_CHARGE = "fever_charge";
-    private static final String ITEM_TIME_WARP = "time_warp";
-    private static final String ITEM_NULLIFY = "nullify";
-    
     public enum Effect {
-        ATTACK, MONSTER_ATTACK, DAMAGE, HEAL, ITEM_ACQUIRE, ITEM_USE,
-        LINE_CLEAR, FEVER, VICTORY, DEFEAT
+        ATTACK(ArenaVisual.Effect.ATTACK), MONSTER_ATTACK(ArenaVisual.Effect.MONSTER_ATTACK),
+        DAMAGE(ArenaVisual.Effect.DAMAGE), HEAL(ArenaVisual.Effect.HEAL),
+        ITEM_ACQUIRE(ArenaVisual.Effect.ITEM_ACQUIRE), ITEM_USE(ArenaVisual.Effect.ITEM_USE),
+        LINE_CLEAR(ArenaVisual.Effect.LINE_CLEAR), FEVER(ArenaVisual.Effect.FEVER),
+        VICTORY(ArenaVisual.Effect.VICTORY), DEFEAT(ArenaVisual.Effect.DEFEAT);
+
+        private final ArenaVisual.Effect visualEffect;
+
+        Effect(ArenaVisual.Effect visualEffect) { this.visualEffect = visualEffect; }
     }
 
-    private static final Color GOLD = UniversityPixelTheme.GOLD;
-    private static final Color MINT = UniversityPixelTheme.MINT;
-    private static final Color CYAN = new Color(0x6FE9F3);
-    private static final Color CORAL = UniversityPixelTheme.CORAL;
-    private static final Color PINK = new Color(0xFF92E2);
-    private static final Color WHITE = new Color(0xFFF7E8);
-    private static final Color[] SHARDS = {
-        CYAN, MINT, WHITE, new Color(114, 157, 255), CYAN, MINT
-    };
-    private static final BufferedImage PLAYER_IDLE = readArt("/ui/campus-rpg/poses/player-idle.png");
+    private static final BufferedImage PLAYER_IDLE = ArenaArt.read("/ui/campus-rpg/poses/player-idle.png");
     private static final BufferedImage PLAYER_ART = PLAYER_IDLE != null ? PLAYER_IDLE
-            : readArt("/ui/university/avatar_player.png");
-    private static final BufferedImage FALLBACK_MONSTER = readArt("/ui/university/avatar_professor.png");
+            : ArenaArt.read("/ui/university/avatar_player.png");
+    private static final BufferedImage FALLBACK_MONSTER = ArenaArt.read("/ui/university/avatar_professor.png");
     // 포즈 그림이 아직 없거나 일부만 있을 때는 원본 전투원 그림으로 자연스럽게 돌아간다.
-    private static final BufferedImage PLAYER_WINDUP = readArt("/ui/campus-rpg/poses/player-windup.png");
-    private static final BufferedImage PLAYER_STRIKE = readArt("/ui/campus-rpg/poses/player-strike.png");
-    private static final BufferedImage PLAYER_HURT = readArt("/ui/campus-rpg/poses/player-hurt.png");
-    private static final BufferedImage PROFESSOR_WINDUP = readArt("/ui/campus-rpg/poses/professor-windup.png");
-    private static final BufferedImage PROFESSOR_STRIKE = readArt("/ui/campus-rpg/poses/professor-strike.png");
-    private static final BufferedImage PROFESSOR_HURT = readArt("/ui/campus-rpg/poses/professor-hurt.png");
-    private static final BufferedImage UNIVERSITY_BATTLE_BG = readArt("/ui/campus-rpg/university-battle-bg.png");
-    private static final BufferedImage UNIVERSITY_BG = UNIVERSITY_BATTLE_BG != null ? UNIVERSITY_BATTLE_BG
-            : readArt("/ui/campus-rpg/university-bg.png");
-    private static final BufferedImage GRADUATION_BG = readArt("/ui/campus-rpg/graduation-bg.png");
-    private static final BufferedImage EMPLOYMENT_BG = readArt("/ui/campus-rpg/employment-bg.png");
-    private static final Map<String, BufferedImage> ART_CACHE = new ConcurrentHashMap<>();
-    private static final Set<String> ART_LOADING = ConcurrentHashMap.newKeySet();
-    private static final Map<String, BufferedImage> SCALED = new LinkedHashMap<String, BufferedImage>(16, .75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> eldest) { return size() > 24; }
-    };
-    private static final Map<String, BufferedImage> BACKDROP_CACHE = new LinkedHashMap<String, BufferedImage>(8, .75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> eldest) { return size() > 12; }
-    };
+    private static final BufferedImage PLAYER_WINDUP = ArenaArt.read("/ui/campus-rpg/poses/player-windup.png");
+    private static final BufferedImage PLAYER_STRIKE = ArenaArt.read("/ui/campus-rpg/poses/player-strike.png");
+    private static final BufferedImage PLAYER_HURT = ArenaArt.read("/ui/campus-rpg/poses/player-hurt.png");
+    private static final BufferedImage PROFESSOR_WINDUP = ArenaArt.read("/ui/campus-rpg/poses/professor-windup.png");
+    private static final BufferedImage PROFESSOR_STRIKE = ArenaArt.read("/ui/campus-rpg/poses/professor-strike.png");
+    private static final BufferedImage PROFESSOR_HURT = ArenaArt.read("/ui/campus-rpg/poses/professor-hurt.png");
     private static final int EFFECT_LIMIT = 24;
     /** 직접 타격이 맞는 시각. 피해 숫자와 HP 감소도 이때 보인다. */
-    public static final int IMPACT_MS = 360;
+    public static final int IMPACT_MS = ArenaPalette.IMPACT_MS;
 
-    private final ArrayDeque<Visual> visuals = new ArrayDeque<>();
+    private final ArrayDeque<ArenaVisual> visuals = new ArrayDeque<>();
     private final Timer animation;
-    private int playerHp = 100, playerMax = 100, monsterHp = 100, monsterMax = 100;
-    private int playerTrailFrom = 100, monsterTrailFrom = 100;
-    private long playerTrailAt, monsterTrailAt;
-    private String playerName = PLAYER_LABEL, monsterName = MONSTER_LABEL;
+    private int playerHp = 100;
+    private int playerMax = 100;
+    private int monsterHp = 100;
+    private int monsterMax = 100;
+    private int playerTrailFrom = 100;
+    private int monsterTrailFrom = 100;
+    private long playerTrailAt;
+    private long monsterTrailAt;
+    private String playerName = PLAYER_LABEL;
+    private String monsterName = MONSTER_LABEL;
     private String monsterArtPath;
     private String chapter = CHAPTER_UNIVERSITY;
-    private kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin =
-            kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT;
+    private kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin =
+            kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT;
 
-    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.app.BackgroundSkin skin) {
-        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT : skin;
+    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.character.BackgroundSkin skin) {
+        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT : skin;
         repaint();
     }
     private boolean online;
     private boolean widePve;
     // Safe lanes are measured in arena-local coordinates and updated by BattlePanel layout.
     // They keep character sprites and dialogue out of the HOLD/NEXT and live board regions.
-    private int storyLeftLaneEnd = -1, storyRightLaneStart = -1;
+    private int storyLeftLaneEnd = -1;
+    private int storyRightLaneStart = -1;
     private MonsterTier pattern = MonsterTier.NORMAL;
-    private long playerHitAt = -1, monsterHitAt = -1, playerAttackAt = -1, monsterAttackAt = -1;
-    private long playerPlacementAt = -1, monsterPlacementAt = -1;
+    private long playerHitAt = -1;
+    private long monsterHitAt = -1;
+    private long playerAttackAt = -1;
+    private long monsterAttackAt = -1;
+    private long playerPlacementAt = -1;
+    private long monsterPlacementAt = -1;
     private long shakeAt = -1;
     private int shakePower;
     private boolean feverActive;
@@ -135,6 +106,8 @@ public final class PixelArena extends JComponent {
     private String dialogueText;
     private long dialogueUntil;
     private final Timer dialogueTimer = new Timer(5000, event -> clearDialogue());
+    private final ArenaSpeechPainter speechPainter = new ArenaSpeechPainter();
+    private final ArenaCombatPose combatPose = new ArenaCombatPose();
 
 
     public PixelArena() {
@@ -194,18 +167,7 @@ public final class PixelArena extends JComponent {
     /** 상대 아틀라스 키(예: university:0) 또는 /ui/puzzle-rpg/ 경로. */
     public void setMonsterArt(String resourcePath) {
         monsterArtPath = resourcePath;
-        if (resourcePath != null && !ART_CACHE.containsKey(resourcePath)
-                && ART_LOADING.add(resourcePath)) {
-            Thread loader = new Thread(() -> {
-                BufferedImage image = resourcePath.startsWith("/ui/puzzle-rpg/")
-                        ? readArt(resourcePath) : GameArt.sprite(resourcePath);
-                if (image != null) ART_CACHE.put(resourcePath, trim(image));
-                ART_LOADING.remove(resourcePath);
-                SwingUtilities.invokeLater(this::repaint);
-            }, "tetris-arena-art");
-            loader.setDaemon(true);
-            loader.start();
-        }
+        ArenaArt.loadMonster(resourcePath, this::repaint);
         repaint();
     }
 
@@ -228,6 +190,7 @@ public final class PixelArena extends JComponent {
         if (storyLeftLaneEnd == left && storyRightLaneStart == right) return;
         storyLeftLaneEnd = left;
         storyRightLaneStart = right;
+        speechPainter.setLanes(left, right);
         repaint();
     }
 
@@ -304,7 +267,8 @@ public final class PixelArena extends JComponent {
         if (effect == Effect.DAMAGE) {
             start = prepareDamageImpact(amount, targetMonster, now);
         }
-        add(new Visual(effect, Math.max(0, amount), targetMonster, start, serial++, null, 0, false));   
+        add(new ArenaVisual(effect.visualEffect, Math.max(0, amount), targetMonster,
+                start, serial++, null, 0, false));
     }
 
     /* 피해 연출의 착탄 시점과 화면 흔들림을 설정한다. + 피해량과 전투 판정은 변경하지 않는다. */
@@ -339,7 +303,7 @@ public final class PixelArena extends JComponent {
     /* 줄 삭제 문구. 콤보와 퍼펙트 클리어를 함께 크게 띄운다. */
     public void showClear(int lines, int combo, boolean perfect, boolean enemySide) {
         if (!effectsEnabled || lines <= 0) return;
-        add(new Visual(Effect.LINE_CLEAR, lines, enemySide, System.currentTimeMillis(), serial++,
+        add(new ArenaVisual(ArenaVisual.Effect.LINE_CLEAR, lines, enemySide, System.currentTimeMillis(), serial++,
                 null, Math.max(0, combo), perfect));
     }
 
@@ -348,10 +312,11 @@ public final class PixelArena extends JComponent {
     /* 아이템마다 식별 가능한 연출을 준다. targetMonster는 효과를 받는 쪽이다. */
     public void showItemEffect(String itemId, boolean targetMonster) {
         if (itemId == null || !effectsEnabled) return;
-        add(new Visual(Effect.ITEM_USE, 0, targetMonster, System.currentTimeMillis(), serial++, itemId, 0, false));
+        add(new ArenaVisual(ArenaVisual.Effect.ITEM_USE, 0, targetMonster,
+                System.currentTimeMillis(), serial++, itemId, 0, false));
     }
 
-    private void add(Visual visual) {
+    private void add(ArenaVisual visual) {
         if (visuals.size() >= EFFECT_LIMIT) visuals.removeFirst();
         visuals.addLast(visual);
         if (isShowing()) animation.start();
@@ -439,10 +404,11 @@ public final class PixelArena extends JComponent {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            int w = getWidth(), h = getHeight();
+            int w = getWidth();
+            int h = getHeight();
             if (w <= 0 || h <= 0) return;
             long now = System.currentTimeMillis();
-            Stage stage = new Stage(w, h);
+            ArenaStage stage = new ArenaStage(w, h, widePve, online, storyRightLaneStart, PLAYER_IDLE != null);
 
             if (!widePve) {
                 g.setColor(UniversityPixelTheme.BLACK);
@@ -452,6 +418,7 @@ public final class PixelArena extends JComponent {
             int[] shake = shakeOffset(now);
             world.translate(shake[0], shake[1]);
             if (!widePve) paintBackdrop(world, stage, now);
+            combatPose.update(effectsEnabled, finishedAt, playerPlacementAt, monsterPlacementAt);
             paintMonster(world, stage, now);
             paintPlayer(world, stage, now);
             paintVisuals(world, stage, now);
@@ -460,205 +427,14 @@ public final class PixelArena extends JComponent {
             paintHitFlash(g, w, h, now);
             paintDanger(g, w, h, now);
             paintPlates(g, stage, now);
-            paintStoryDialogue(g, stage, now);
+            if (!online && widePve && dialogueSpeaker != null && dialogueText != null
+                    && now < dialogueUntil) {
+                speechPainter.paint(g, stage, dialogueSpeaker == DialogueSpeaker.PLAYER, dialogueText);
+            }
             paintIntro(g, stage, now);
             paintFinish(g, stage, now);
             if (!widePve) paintFrame(g, w, h, now);
         } finally { g.dispose(); }
-    }
-
-    /** Speech bubbles use vector drawing: no PNG or extra asset is necessary. */
-    private void paintStoryDialogue(Graphics2D g, Stage s, long now) {
-        if (online || !widePve || dialogueSpeaker == null || dialogueText == null
-                || now >= dialogueUntil) return;
-        boolean player = dialogueSpeaker == DialogueSpeaker.PLAYER;
-        // Use the actual free lane calculated by the Swing layout. A fixed 190px
-        // bubble would start underneath the opposing board and be cut off by it.
-        int width = Math.max(70, Math.min(player ? 210 : 190, storyDialogueLaneWidth(s, player)));
-        int textSize = storyDialogueTextSize(width);
-        int lineHeight = textSize + 5;
-        g.setFont(UniversityPixelTheme.font(textSize, Font.BOLD));
-        FontMetrics fm = g.getFontMetrics();
-        List<String> lines = speechLines(dialogueText, fm, width - 24, 8);
-        int bodyHeight = 37 + lines.size() * lineHeight;
-        int actorX = player ? s.playerCenterX() : s.monsterX;
-        int actorTop = player ? s.portraitY : s.monsterFoot - s.monsterSize;
-        int zoneX = storyDialogueLeft(s, player, width);
-        // Keep bubbles above the HP bars and sprite silhouettes rather than covering them.
-        int y = Math.max(12, Math.min(s.h - bodyHeight - 25, actorTop - bodyHeight - 58));
-        int tailX = clampSpeech(actorX, zoneX + width / 4, zoneX + width * 3 / 4);
-        int tailY = Math.min(s.h - 5, y + bodyHeight + 21);
-        int baseX = clampSpeech(tailX, zoneX + 18, zoneX + width - 18);
-
-        Graphics2D bubble = (Graphics2D) g.create();
-        try {
-            bubble.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Path2D.Float tail = new Path2D.Float();
-            tail.moveTo(baseX - 13, y + bodyHeight - 4);
-            tail.lineTo(tailX, tailY);
-            tail.lineTo(baseX + 12, y + bodyHeight - 4);
-            tail.closePath();
-            bubble.setColor(new Color(85, 58, 41, 90));
-            bubble.fillRoundRect(zoneX + 2, y + 4, width, bodyHeight, 25, 25);
-            bubble.setColor(new Color(0xFFF9EC));
-            bubble.fill(tail);
-            bubble.fillRoundRect(zoneX, y, width, bodyHeight, 24, 24);
-            bubble.setColor(new Color(0x54351F));
-            bubble.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            bubble.draw(tail);
-            bubble.drawRoundRect(zoneX + 1, y + 1, width - 2, bodyHeight - 2, 24, 24);
-            // Hide the tail's joining line without obscuring the outline elsewhere.
-            bubble.setColor(new Color(0xFFF9EC));
-            bubble.fillRect(baseX - 11, y + bodyHeight - 5, 22, 5);
-            bubble.setFont(UniversityPixelTheme.font(13, Font.BOLD));
-            bubble.setColor(player ? new Color(0x08795D) : new Color(0xA34235));
-            bubble.drawString(player ? "플레이어" : "몬스터", zoneX + 15, y + 22);
-            bubble.setColor(new Color(0x14264B));
-            bubble.setFont(UniversityPixelTheme.font(textSize, Font.BOLD));
-            int baseline = y + 37;
-            for (String line : lines) {
-                bubble.drawString(line, zoneX + 15, baseline);
-                baseline += lineHeight;
-            }
-        } finally { bubble.dispose(); }
-    }
-
-    private int storyDialogueLaneWidth(Stage stage, boolean player) {
-        if (player && storyLeftLaneEnd > 0) return storyLeftLaneEnd - 16;
-        if (!player && storyRightLaneStart > 0) return stage.w - storyRightLaneStart - 16;
-        return Math.max(130, Math.round(stage.w * 0.19f)) - 12;
-    }
-
-    private static int storyDialogueTextSize(int width) {
-        if (width < 130) return 13;
-        return width < 165 ? 14 : 16;
-    }
-
-    private int storyDialogueLeft(Stage stage, boolean player, int width) {
-        if (player) return 8;
-        return storyRightLaneStart > 0 ? storyRightLaneStart + 8 : stage.w - width - 8;
-    }
-
-    private static int clampSpeech(int value, int low, int high) {
-        return Math.max(low, Math.min(high, value));
-    }
-
-    private static List<String> speechLines(
-        String text, FontMetrics metrics, int maxWidth, int maxLines) {
-
-        List<String> lines = new ArrayList<String>();
-        StringBuilder current = new StringBuilder();
-
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-
-            if (ch == '\n' || (current.length() > 0
-                    && metrics.stringWidth(current.toString() + ch) > maxWidth)) {
-
-                if (current.length() > 0) {
-                    lines.add(current.toString().trim());
-                }
-
-                current.setLength(0);
-
-                if (ch == '\n') {
-                    continue;
-                }
-            }
-
-            current.append(ch);
-        }
-
-        if (current.length() > 0) {
-            lines.add(current.toString().trim());
-        }
-
-        if (lines.isEmpty()) {
-            lines.add("");
-        }
-
-        return clipSpeechLines(lines, metrics, maxWidth, maxLines);
-    }
-
-    /* 최대 줄 수를 초과한 말풍선의 마지막 줄을 너비에 맞게 자르고 말줄임표를 추가한다. */
-    private static List<String> clipSpeechLines(
-            List<String> lines, FontMetrics metrics,
-            int maxWidth, int maxLines) {
-
-        if (lines.size() <= maxLines) {
-            return lines;
-        }
-
-        List<String> clipped =
-                new ArrayList<String>(lines.subList(0, maxLines));
-
-        String last = clipped.get(maxLines - 1);
-
-        while (!last.isEmpty()
-                && metrics.stringWidth(last + "…") > maxWidth) {
-
-            last = last.substring(0, last.length() - 1);
-        }
-
-        clipped.set(maxLines - 1, last + "…");
-
-        return clipped;
-    }
-
-    /* 무대 안 주요 위치. 크기가 바뀌어도 비율로 계산한다. */
-    private final class Stage {
-        final int w, h, top, bottom, horizon;
-        final int monsterSize, monsterX, monsterFoot;
-        final int portraitW, portraitH, portraitX, portraitY;
-
-        Stage(int w, int h) {
-            this.w = w; this.h = h;
-            if (widePve) {
-                top = 40;
-                bottom = h - 22;
-                horizon = h - 100;
-                int naturalMonsterSize = Math.max(64, Math.min(Math.round(w * 0.18f), Math.round(h * 0.29f)));
-                if (storyRightLaneStart > 0) {
-                    // Reserve a little space at each side so wide enemy sprites cannot
-                    // disappear behind the active board or the right window edge.
-                    monsterSize = Math.min(naturalMonsterSize,
-                            Math.max(60, w - storyRightLaneStart - 22));
-                    int laneStart = storyRightLaneStart + 9;
-                    int laneEnd = w - 12;
-                    monsterX = (laneStart + laneEnd) / 2;
-                } else {
-                    monsterSize = naturalMonsterSize;
-                    monsterX = w - Math.max(78, Math.round(w * 0.07f));
-                }
-                monsterFoot = h - 45;
-                portraitW = Math.max(56, Math.min(Math.round(w * 0.15f), Math.round(h * 0.23f)));
-                portraitH = portraitW * 7 / 6;
-                portraitX = Math.max(8, Math.round(w * 0.095f) - portraitW / 2);
-                portraitY = monsterFoot - portraitH;
-                return;
-            }
-            top = 62;
-            bottom = h - 58;
-            int span = Math.max(80, bottom - top);
-            horizon = top + Math.round(span * 0.60f);
-            // PvP는 두 플레이어를 같은 크기와 거리로, PvE는 몬스터를 크게 보여 준다.
-            monsterSize = online
-                    ? Math.max(52, Math.min(Math.round(w * 0.37f), Math.round(span * 0.44f)))
-                    : Math.max(60, Math.min(Math.round((w - 20) * 0.56f), Math.round(span * 0.66f)));
-            monsterX = Math.round(w * (online ? 0.28f : 0.31f));
-            monsterFoot = horizon + Math.round(monsterSize * 0.10f);
-            portraitW = online ? monsterSize : Math.max(46, Math.min(Math.round(w * (PLAYER_IDLE == null ? 0.36f : 0.42f)),
-                    Math.round(span * (PLAYER_IDLE == null ? 0.31f : 0.37f))));
-            portraitH = online ? portraitW : portraitW * 7 / 6;
-            portraitX = online ? Math.round(w * 0.72f) - portraitW / 2 : w - portraitW - 14;
-            // 근접 공격 때 두 전투원이 실제로 만나는 높이. PvE의 작은 주인공만 약간 앞쪽에 둔다.
-            portraitY = monsterFoot - portraitH + (online ? 0 : Math.min(16, span / 20));
-        }
-
-        int monsterCenterY() { return monsterFoot - monsterSize / 2; }
-        int playerCenterX() { return portraitX + portraitW / 2; }
-        int playerCenterY() { return portraitY + portraitH / 2; }
-        int calloutY() { return top + Math.round((horizon - top) * 0.42f); }
     }
 
     private int[] shakeOffset(long now) {
@@ -671,17 +447,11 @@ public final class PixelArena extends JComponent {
                 (int) Math.round(Math.cos(age / 11.0) * amp * 0.6) };
     }
 
-    private void paintBackdrop(Graphics2D g, Stage s, long now) {
-        int w = s.w, h = s.h;
-        Color skyTop, skyBottom, accent = tierColor();
-        if (CHAPTER_GRADUATION.equals(chapter)) { skyTop = new Color(0x646C6B); skyBottom = new Color(0xA09B8D); }
-        else if (CHAPTER_EMPLOYMENT.equals(chapter)) { skyTop = new Color(0x657875); skyBottom = new Color(0xA8A897); }
-        else { skyTop = new Color(0x76847D); skyBottom = new Color(0xB2AA98); }
-        BufferedImage winterBackdrop = online ? null : BackgroundSkinAssets.image(backgroundSkin, chapter);
-        BufferedImage backdrop = winterBackdrop != null ? winterBackdrop
-                : CHAPTER_GRADUATION.equals(chapter) ? GRADUATION_BG
-                : CHAPTER_EMPLOYMENT.equals(chapter) ? EMPLOYMENT_BG : UNIVERSITY_BG;
-        paintBackdropSurface(g, s, backdrop, skyTop, skyBottom);
+    private void paintBackdrop(Graphics2D g, ArenaStage s, long now) {
+        int w = s.w;
+        int h = s.h;
+        Color accent = tierColor();
+        new ArenaBackdropPainter(chapter, backgroundSkin, online).paint(g, s);
         // PvE는 몬스터 조명을 키우고, PvP는 양쪽 선수에게 같은 크기의 조명을 준다.
         paintSpotlight(g, s.monsterX, s.monsterFoot, s.monsterSize, s.top, accent);
         if (online) {
@@ -697,82 +467,12 @@ public final class PixelArena extends JComponent {
             for (int i = 0; i < 6; i++) {
                 long cycle = 5200 + i * 310;
                 float t = ((now + i * 777) % cycle) / (float) cycle;
-                int x = Math.floorMod(i * 61 + 7, Math.max(1, w)) + (int) (Math.sin(t * 6.28 + i) * 10);
+                int x = Math.floorMod(i * 61 + 7, Math.max(1, w)) + (int) (Math.sin(t * 2 * Math.PI + i) * 10);
                 int y = h - Math.round((h - s.top) * t);
                 g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), (int) (55 * Math.sin(t * Math.PI))));
                 g.fillRect(x, y, 2, 2);
             }
         }
-    }
-
-    private void paintBackdropSurface(
-        Graphics2D g, Stage s, BufferedImage backdrop,
-        Color skyTop, Color skyBottom) {
-
-        int w = s.w;
-        int h = s.h;
-
-        if (backdrop != null) {
-            g.drawImage(backdrop(backdrop, w, h), 0, 0, null);
-
-            g.setColor(new Color(242, 227, 199, 13));
-            g.fillRect(0, 0, w, h);
-            return;
-        }
-
-        // 배경 이미지가 없는 경우 기존 그라디언트 사용
-        g.setPaint(new GradientPaint(
-                0, 0, skyTop, 0, s.horizon, skyBottom));
-        g.fillRect(-20, -20, w + 40, s.horizon + 20);
-
-        // 챕터별 실루엣
-        paintSilhouette(g, s);
-
-        // 대체 배경의 바닥
-        g.setPaint(new GradientPaint(
-                0, s.horizon, new Color(0xA39D90),
-                0, h, new Color(0x606965)));
-
-        g.fillRect(-20, s.horizon, w + 40, h - s.horizon + 20);
-
-        g.setColor(new Color(233, 228, 210, 38));
-
-        for (int i = -2; i <= 2; i++) {
-            g.drawLine(
-                    w / 2 + i * 24, s.horizon,
-                    w / 2 + i * w / 3, h);
-        }
-
-        for (int i = 1; i < 4; i++) {
-            float t = i / 4f;
-            int y = s.horizon
-                    + Math.round((h - s.horizon) * t * t);
-
-            g.drawLine(-20, y, w + 20, y);
-        }
-    }
-
-    // 큰 배경 원본은 화면 크기마다 한 번만 중앙 크롭해 Swing 프레임 그리기 비용을 줄인다.
-    private static BufferedImage backdrop(BufferedImage source, int width, int height) {
-        String key = System.identityHashCode(source) + ":" + width + "x" + height;
-        synchronized (BACKDROP_CACHE) {
-            BufferedImage cached = BACKDROP_CACHE.get(key);
-            if (cached != null) return cached;
-        }
-        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        Graphics2D canvas = result.createGraphics();
-        try {
-            canvas.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            double ratio = Math.max(width / (double) source.getWidth(), height / (double) source.getHeight());
-            int scaledW = Math.max(width, (int) Math.ceil(source.getWidth() * ratio));
-            int scaledH = Math.max(height, (int) Math.ceil(source.getHeight() * ratio));
-            int imageX = (width - scaledW) / 2;
-            if (source == UNIVERSITY_BATTLE_BG)
-                imageX = Math.round((width - scaledW) * 0.34f);
-            canvas.drawImage(source, imageX, (height - scaledH) / 2, scaledW, scaledH, null);
-        } finally { canvas.dispose(); }
-        synchronized (BACKDROP_CACHE) { BACKDROP_CACHE.put(key, result); }
-        return result;
     }
 
     private static void paintSpotlight(Graphics2D g, int centerX, int foot, int size, int top, Color color) {
@@ -804,97 +504,12 @@ public final class PixelArena extends JComponent {
         }
     }
 
-    private void paintSilhouette(Graphics2D g, Stage s) {
-        int w = s.w;
-        int base = s.horizon;
-
-        g.setColor(new Color(0x0A0726));
-
-        if (CHAPTER_EMPLOYMENT.equals(chapter)) {
-            paintEmploymentSilhouette(g, w, base);
-        } else if (CHAPTER_GRADUATION.equals(chapter)) {
-            paintGraduationSilhouette(g, w, base);
-        } else {
-            paintUniversitySilhouette(g, w, base);
-        }
-    }
-
-    // 취업 챕터
-    private static void paintEmploymentSilhouette(Graphics2D g, int w, int base) {
-        for (int x = -10, i = 0; x < w + 10; x += 34, i++) {
-            int height = 40 + Math.floorMod(i * 37, 70);
-
-            g.setColor(new Color(0x0A1430));
-            g.fillRect(x, base - height, 30, height);
-
-            g.setColor(new Color(255, 209, 102, 70));
-
-            for (int y = base - height + 6; y < base - 6; y += 10) {
-                for (int wx = x + 5; wx < x + 26; wx += 8) {
-                    if (Math.floorMod(wx * 7 + y * 3 + i, 5) == 0) {
-                        g.fillRect(wx, y, 3, 4);
-                    }
-                }
-            }
-        }
-    }
-
-    // 졸업 챕터
-    private static void paintGraduationSilhouette(Graphics2D g, int w, int base) {
-        int hallW = Math.min(w - 40, 260);
-        int hx = (w - hallW) / 2;
-
-        g.fillPolygon(
-                new int[] { hx - 10, w / 2, hx + hallW + 10 },
-                new int[] { base - 70, base - 104, base - 70 },
-                3);
-
-        g.fillRect(hx, base - 70, hallW, 70);
-
-        g.setColor(new Color(0x2A1B48));
-
-        for (int x = hx + 12; x < hx + hallW - 10; x += 30) {
-            g.fillRect(x, base - 62, 10, 62);
-        }
-    }
-
-    // 대학교 챕터
-    private static void paintUniversitySilhouette(Graphics2D g, int w, int base) {
-        g.fillRect(0, base - 34, w, 34);
-
-        int towerX = Math.round(w * 0.20f);
-
-        g.fillRect(towerX, base - 96, 34, 96);
-
-        g.fillPolygon(
-                new int[] { towerX - 4, towerX + 17, towerX + 38 },
-                new int[] { base - 96, base - 124, base - 96 },
-                3);
-
-        g.setColor(new Color(255, 209, 102, 150));
-        g.fillOval(towerX + 8, base - 86, 18, 18);
-
-        g.setColor(new Color(0x0A0726));
-
-        for (int x = towerX + 50; x < w; x += 46) {
-            g.fillRect(x, base - 52 - Math.floorMod(x, 18), 38, 52);
-        }
-
-        g.setColor(new Color(255, 209, 102, 60));
-
-        for (int x = 6; x < w; x += 14) {
-            if (Math.floorMod(x * 13, 3) == 0) {
-                g.fillRect(x, base - 24, 4, 5);
-            }
-        }
-    }
-
     private Color tierColor() {
         if (online) return CORAL;
         return pattern == MonsterTier.BOSS ? CORAL : GOLD;
     }
 
-    private void paintMonster(Graphics2D g, Stage s, long now) {
+    private void paintMonster(Graphics2D g, ArenaStage s, long now) {
         long attackAge = now - monsterAttackAt;
         long hitAge = now - monsterHitAt;
 
@@ -917,14 +532,14 @@ public final class PixelArena extends JComponent {
 
     // 몬스터 위치 계산 
     private int[] monsterPosition(
-        Stage s, long now, long attackAge, long hitAge, float bob) {
+        ArenaStage s, long now, long attackAge, long hitAge, float bob) {
 
         int size = s.monsterSize;
         int x = s.monsterX - size / 2;
         int y = s.monsterFoot - size + Math.round(bob * 4);
 
         float pose = effectsEnabled ? attackPose(attackAge) : 0f;
-        int advance = attackAdvance(s, true);
+        int advance = ArenaAttackPainter.attackAdvance(s, true);
 
         if (!online && pattern == MonsterTier.BOSS) {
             advance = Math.max(7, advance / 3);
@@ -953,11 +568,8 @@ public final class PixelArena extends JComponent {
 
     // 몬스터 이미지 선택
     private BufferedImage monsterPoseArt(long attackAge, long hitAge) {
-        BufferedImage art = online
-                ? PLAYER_ART
-                : monsterArtPath == null
-                        ? null
-                        : ART_CACHE.get(monsterArtPath);
+        BufferedImage art = online ? PLAYER_ART : null;
+        if (!online && monsterArtPath != null) art = ArenaArt.monster(monsterArtPath);
 
         if (art == null) {
             art = FALLBACK_MONSTER;
@@ -985,7 +597,7 @@ public final class PixelArena extends JComponent {
 
     // 몬스터 그림자 및 보스 오라
     private void paintMonsterShadowAndAura(
-        Graphics2D g, Stage s, long now,
+        Graphics2D g, ArenaStage s, long now,
         float bob, int[] position, float fall) {
 
         int x = position[0];
@@ -1024,7 +636,7 @@ public final class PixelArena extends JComponent {
     }
     // 몬스터 스프라이트 및 피격 연출
     private void paintMonsterSprite(
-        Graphics2D g, Stage s, long now,
+        Graphics2D g, ArenaStage s, long now,
         long attackAge, long hitAge,
         int[] position, float fall) {
 
@@ -1043,7 +655,7 @@ public final class PixelArena extends JComponent {
         }
 
         boolean mirrored = (online && widePve) || (!online && !widePve);
-        BufferedImage sprite = scaled(art, size, size, mirrored);
+        BufferedImage sprite = ArenaArt.scaled(art, size, size, mirrored);
 
         if (attackAge >= 130 && attackAge < IMPACT_MS) {
             paintAfterimages(
@@ -1051,7 +663,7 @@ public final class PixelArena extends JComponent {
                     (attackAge - 130) / (float) (IMPACT_MS - 130));
         }
 
-        paintCombatPose(
+        combatPose.paintCombatPose(
                 g, sprite, x, y, size, size, now,
                 attackAge, hitAge, fall, 1,
                 finishedAt >= 0 && !won, CORAL);
@@ -1064,20 +676,20 @@ public final class PixelArena extends JComponent {
             g.setComposite(AlphaComposite.getInstance(
                     AlphaComposite.SRC_OVER, 0.85f * flash));
 
-            paintCombatPose(
-                    g, silhouette(sprite), x, y,
+            combatPose.paintCombatPose(
+                    g, ArenaArt.silhouette(sprite), x, y,
                     size, size, now, attackAge, hitAge,
                     fall, 1, false, WHITE);
 
             g.setComposite(prior);
 
-            paintHitFracture(
+            ArenaAttackPainter.paintHitFracture(
                     g, x + size / 2, y + size / 2,
                     size, hitAge, CORAL);
         }
     }
 
-    private void paintPlayer(Graphics2D g, Stage s, long now) {
+    private void paintPlayer(Graphics2D g, ArenaStage s, long now) {
         int pw = s.portraitW;
         int ph = s.portraitH;
 
@@ -1102,7 +714,7 @@ public final class PixelArena extends JComponent {
 
         BufferedImage sprite = playerArt == null
                 ? null
-                : scaled(playerArt, pw, ph, !widePve);
+                : ArenaArt.scaled(playerArt, pw, ph, !widePve);
 
         if (sprite != null && attackAge >= 130 && attackAge < IMPACT_MS) {
             paintAfterimages(
@@ -1124,7 +736,7 @@ public final class PixelArena extends JComponent {
                     Math.max(0.30f, 1f - fall * 0.70f)));
         }
 
-        paintCombatPose(
+        combatPose.paintCombatPose(
                 g, sprite, x, y, pw, ph, now,
                 attackAge, hitAge, fall, -1,
                 finishedAt >= 0 && won, MINT);
@@ -1132,7 +744,7 @@ public final class PixelArena extends JComponent {
         g.setComposite(prior);
 
         if (hit) {
-            paintHitFracture(
+            ArenaAttackPainter.paintHitFracture(
                     g, x + pw / 2, y + ph / 2,
                     Math.min(pw, ph), hitAge, CORAL);
         }
@@ -1141,7 +753,7 @@ public final class PixelArena extends JComponent {
     }
     // 플레이어 위치 계산
     private int[] playerPosition(
-        Stage s, long now, long attackAge, long hitAge) {
+        ArenaStage s, long now, long attackAge, long hitAge) {
 
         int x = s.portraitX;
         int y = s.portraitY;
@@ -1149,7 +761,7 @@ public final class PixelArena extends JComponent {
         int ph = s.portraitH;
 
         float pose = effectsEnabled ? attackPose(attackAge) : 0f;
-        int advance = attackAdvance(s, false);
+        int advance = ArenaAttackPainter.attackAdvance(s, false);
 
         x += (widePve ? 1 : -1)
                 * Math.round(pose * advance);
@@ -1215,189 +827,9 @@ public final class PixelArena extends JComponent {
         g.drawString(label, x + 2, y + ph + 14);
     }
 
-    // 같은 일러스트를 발 고정 변형으로 그려 준비·돌진·경직·회복을 구분한다. 
-    private void paintCombatPose(
-        Graphics2D g, BufferedImage sprite,
-        int x, int y, int width, int height,
-        long now, long attackAge, long hitAge,
-        float knockout, int facing,
-        boolean victor, Color fallback) {
-
-        PoseTransform pose = calculateCombatPose(
-                now, attackAge, hitAge,
-                knockout, facing, victor, height);
-
-        Graphics2D posed = (Graphics2D) g.create();
-
-        try {
-            posed.translate(
-                    x + width / 2.0,
-                    y + height - pose.hop);
-
-            posed.shear(pose.lean, 0);
-            posed.scale(pose.scaleX, pose.scaleY);
-
-            if (sprite != null) {
-                posed.drawImage(sprite, -width / 2, -height, null);
-            } else {
-                posed.setColor(fallback);
-                posed.fillRect(
-                        -width / 2, -height, width, height);
-            }
-        } finally {
-            posed.dispose();
-        }
-    }
-
-    // 애니메이션 계산 통합
-    private PoseTransform calculateCombatPose(
-        long now, long attackAge, long hitAge,
-        float knockout, int facing,
-        boolean victor, int height) {
-
-        float breathe = effectsEnabled && finishedAt < 0
-                ? (float) Math.sin(now / 520.0)
-                : 0f;
-
-        PoseTransform pose = new PoseTransform(
-                1f + breathe * 0.014f,
-                1f - breathe * 0.018f,
-                facing * breathe * 0.012f);
-
-        applyPlacementPose(pose, now, attackAge, hitAge, facing);
-        applyAttackPose(pose, attackAge, facing);
-        applyHitPose(pose, hitAge, facing);
-        applyKnockoutPose(pose, knockout, facing);
-        applyVictoryPose(pose, now, victor, height);
-
-        return pose;
-    }
-
-    // 블록 배치 및 공격 애니메이션
-    private void applyPlacementPose(
-        PoseTransform pose, long now,
-        long attackAge, long hitAge, int facing) {
-
-        long placementAt = facing > 0
-                ? monsterPlacementAt
-                : playerPlacementAt;
-
-        long placementAge = now - placementAt;
-
-        if (effectsEnabled
-                && placementAt >= 0
-                && placementAge >= 0
-                && placementAge < 220
-                && (attackAge < 0 || attackAge >= 720)
-                && (hitAge < 0 || hitAge >= 300)) {
-
-            float tap = (float) Math.sin(
-                    placementAge * Math.PI / 220f);
-
-            pose.scaleX += 0.025f * tap;
-            pose.scaleY -= 0.055f * tap;
-        }
-    }
-
-    private void applyAttackPose(
-            PoseTransform pose, long attackAge, int facing) {
-
-        if (!effectsEnabled) {
-            return;
-        }
-
-        if (attackAge >= 0 && attackAge < 100) {
-            float windup = smooth(attackAge / 100f);
-
-            pose.scaleX += 0.08f * windup;
-            pose.scaleY -= 0.11f * windup;
-            pose.lean -= facing * 0.075f * windup;
-
-        } else if (attackAge >= 100 && attackAge < IMPACT_MS) {
-            float strike = smooth(
-                    (attackAge - 100) / (float) (IMPACT_MS - 100));
-
-            pose.scaleX += 0.06f * (1f - strike);
-            pose.scaleY += 0.07f
-                    * (float) Math.sin(strike * Math.PI);
-            pose.lean += facing * 0.11f * (1f - strike);
-
-        } else if (attackAge >= IMPACT_MS && attackAge < 720) {
-            float settle = attackAge < 425
-                    ? 1f
-                    : 1f - smooth((attackAge - 425) / 295f);
-
-            pose.scaleX += 0.035f * settle;
-            pose.scaleY -= 0.035f * settle;
-            pose.lean += facing * 0.045f * settle;
-        }
-    }
-
-    // 피격, 패배, 승리 애니메이션
-    private void applyHitPose(
-        PoseTransform pose, long hitAge, int facing) {
-
-        if (effectsEnabled && hitAge >= 0 && hitAge < 300) {
-            float stagger = 1f - smooth(hitAge / 300f);
-
-            pose.scaleX += 0.11f * stagger;
-            pose.scaleY -= 0.16f * stagger;
-            pose.lean -= facing * 0.12f * stagger;
-        }
-    }
-
-    private static void applyKnockoutPose(
-            PoseTransform pose, float knockout, int facing) {
-
-        if (knockout <= 0f) {
-            return;
-        }
-
-        float collapse = smooth(knockout);
-
-        pose.scaleX += 0.16f * collapse;
-        pose.scaleY *= 1f - 0.55f * collapse;
-        pose.lean = -facing * 0.18f * collapse;
-    }
-
-    private void applyVictoryPose(
-            PoseTransform pose, long now,
-            boolean victor, int height) {
-
-        if (!victor || !effectsEnabled
-                || finishedAt < 0
-                || now - finishedAt >= 900) {
-            return;
-        }
-
-        float progress = (now - finishedAt) / 900f;
-
-        pose.hop = Math.round(
-                (float) Math.pow(
-                        Math.sin(progress * Math.PI * 2), 2)
-                        * height * 0.11f
-                        * (1f - progress));
-
-        pose.scaleY += pose.hop / (float) height * 0.3f;
-    }
-
-    // 애니메이션 계산 결과 저장 클래스
-    private static final class PoseTransform {
-        float scaleX;
-        float scaleY;
-        float lean;
-        int hop;
-
-        PoseTransform(float scaleX, float scaleY, float lean) {
-            this.scaleX = scaleX;
-            this.scaleY = scaleY;
-            this.lean = lean;
-            this.hop = 0;
-        }
-    }
-
-    private void paintVisuals(Graphics2D g, Stage s, long now) {
-        for (Visual visual : visuals) {
+    private void paintVisuals(Graphics2D g, ArenaStage s, long now) {
+        ArenaAttackPainter attackPainter = new ArenaAttackPainter(widePve, online, feverActive, chapter, pattern);
+        for (ArenaVisual visual : visuals) {
             long age = now - visual.started;
             int duration = duration(visual.effect);
 
@@ -1407,32 +839,32 @@ public final class PixelArena extends JComponent {
 
             float p = age / (float) duration;
 
-            paintVisualEffect(g, s, visual, age, p, now);
+            paintVisualEffect(g, s, visual, age, p, attackPainter);
         }
     }
 
     private void paintVisualEffect(
-        Graphics2D g, Stage s, Visual visual,
-        long age, float p, long now) {
+        Graphics2D g, ArenaStage s, ArenaVisual visual,
+        long age, float p, ArenaAttackPainter attackPainter) {
 
         switch (visual.effect) {
             case ATTACK:
-                paintPlayerAttack(g, s, age, visual.serial);
+                attackPainter.paintPlayerAttack(g, s, age, visual.serial);
                 break;
 
             case MONSTER_ATTACK:
-                paintMonsterAttack(g, s, age, visual.serial);
+                attackPainter.paintMonsterAttack(g, s, age, visual.serial);
                 break;
 
             case DAMAGE:
-                paintNumber(
+                ArenaFeedbackPainter.paintNumber(
                         g, s, visual, age,
                         "-" + visual.amount,
                         visual.targetMonster ? CYAN : CORAL);
                 break;
 
             case HEAL:
-                paintHealing(
+                ArenaFeedbackPainter.paintHealing(
                         g,
                         visual.targetMonster
                                 ? s.monsterX : s.playerCenterX(),
@@ -1440,39 +872,25 @@ public final class PixelArena extends JComponent {
                                 ? s.monsterCenterY() : s.playerCenterY(),
                         p);
 
-                paintNumber(
+                ArenaFeedbackPainter.paintNumber(
                         g, s, visual, age,
                         "+" + visual.amount, MINT);
                 break;
 
             case LINE_CLEAR:
-                paintCallout(g, s, visual, age);
+                ArenaFeedbackPainter.paintCallout(g, s, visual, age);
                 break;
 
             case ITEM_ACQUIRE:
-                paintBurst(
-                        g,
-                        visual.targetMonster
-                                ? s.monsterX : s.playerCenterX(),
-                        visual.targetMonster
-                                ? s.monsterCenterY() : s.portraitY,
-                        p, visual.serial, GOLD, 12);
-
-                paintFloating(
-                        g,
-                        visual.targetMonster
-                                ? s.monsterX : s.playerCenterX() + 20,
-                        (visual.targetMonster
-                                ? s.monsterCenterY() : s.portraitY) - 10,
-                        p, "ITEM GET!", GOLD, 14);
+                paintItemAcquisition(g, s, visual, p);
                 break;
 
             case ITEM_USE:
-                paintItemUseVisual(g, s, visual, p);
+                ArenaFeedbackPainter.paintItemUseVisual(g, s, visual, p);
                 break;
 
             case FEVER:
-                paintFeverBurst(g, s, p, now);
+                ArenaFeedbackPainter.paintFeverBurst(g, s, p);
                 break;
 
             default:
@@ -1480,154 +898,12 @@ public final class PixelArena extends JComponent {
         }
     }
 
-    // 아이템 효과 처리 메서드 추가
-    private void paintItemUseVisual(
-        Graphics2D g, Stage s, Visual visual, float p) {
-
-        int tx = visual.targetMonster
-                ? s.monsterX : s.playerCenterX();
-
-        int ty = visual.targetMonster
-                ? s.monsterCenterY() : s.playerCenterY();
-
-        Color color = itemColor(visual.itemId);
-
-        paintItemEffect(
-                g, s.w, s.h, tx, ty, p, visual, color);
-
-        paintFloating(
-                g, tx, ty - 30, p,
-                itemLabel(visual.itemId), color, 16);
-    }
-
-    // 일반 공격은 캐릭터가 직접 들이받고 되돌아오는 근접 타격이다. 
-    private void paintPlayerAttack(Graphics2D g, Stage s, long age, int seed) {
-        paintHumanAttack(g, s, age, seed, false);
-    }
-
-    // PvP의 두 선수는 동일한 직접 타격 프레임을 좌우 반전해 쓴다. 
-    private void paintHumanAttack(
-        Graphics2D g, Stage s, long age, int seed, boolean rival) {
-
-        int direction = widePve
-                ? (rival ? -1 : 1)
-                : (rival ? 1 : -1);
-
-        Color color = rival ? CORAL : feverActive ? PINK : CYAN;
-
-        if (age < IMPACT_MS) {
-            paintHumanApproach(g, s, age, seed, rival, direction, color);
-        } else {
-            paintHumanImpact(g, s, age, seed, rival, direction, color);
-        }
-    }
-
-    // 공격 준비 및 돌진 연출
-    private void paintHumanApproach(
-        Graphics2D g, Stage s, long age, int seed,
-        boolean rival, int direction, Color color) {
-
-        int actorX = rival ? s.monsterX : s.playerCenterX();
-        int actorY = rival ? s.monsterCenterY() : s.playerCenterY();
-        int actorSize = rival ? s.monsterSize : s.portraitW;
-
-        // 공격 준비 단계
-        if (age < 105) {
-            paintCharge(
-                    g,
-                    actorX - direction * actorSize / 4,
-                    actorY,
-                    Math.max(0f, age / 105f),
-                    color,
-                    seed,
-                    Math.max(16, actorSize / 4));
-            return;
-        }
-
-        // 돌진 단계
-        int foot = rival || online
-                ? s.monsterFoot
-                : s.portraitY + s.portraitH;
-
-        int travelled = Math.round(
-                attackPose(age) * attackAdvance(s, rival));
-
-        float travel = Math.max(
-                0f, Math.min(1f, (age - 105) / 175f));
-
-        int trailX = actorX + direction * travelled;
-
-        paintDashTrail(
-                g, actorX, trailX,
-                actorY + actorSize / 6,
-                foot, color, travel, direction);
-
-        // 타격 직전 근접 공격 궤적
-        if (age >= 275) {
-            int targetX = rival ? s.playerCenterX() : s.monsterX;
-            int targetY = rival ? s.playerCenterY() : s.monsterCenterY();
-            int targetSize = rival ? s.portraitW : s.monsterSize;
-
-            int contactX = targetX
-                    - direction * Math.max(8, targetSize / 5);
-
-            paintMeleeArc(
-                    g, contactX, targetY,
-                    Math.max(22, targetSize * 2 / 3),
-                    (age - 275) / 85f,
-                    color, direction);
-        }
-    }
-
-    // 타격 이후 충격 연출
-    private void paintHumanImpact(
-        Graphics2D g, Stage s, long age, int seed,
-        boolean rival, int direction, Color color) {
-
-        int targetX = rival ? s.playerCenterX() : s.monsterX;
-        int targetY = rival ? s.playerCenterY() : s.monsterCenterY();
-        int targetSize = rival ? s.portraitW : s.monsterSize;
-
-        int contactX = targetX
-                - direction * Math.max(8, targetSize / 5);
-
-        int contactY = targetY;
-
-        float p = Math.min(
-                1f, (age - IMPACT_MS) / 340f);
-
-        // 타격 순간 근접 공격 궤적
-        if (p < 0.21f) {
-            paintMeleeArc(
-                    g, contactX, contactY,
-                    Math.max(24, targetSize * 3 / 4),
-                    p / 0.21f,
-                    WHITE, direction);
-        }
-
-        // 타격 이후 효과
-        paintBurst(g, contactX, contactY, p, seed, color, 18);
-        paintBlockDebris(g, contactX, contactY, p, seed);
-
-        paintShockwave(
-                g, contactX, contactY, p,
-                Math.round(targetSize * 0.75f),
-                color, seed);
-
-        // 타격 직후 균열 효과
-        if (p < 0.25f) {
-            paintHitFracture(
-                    g, targetX, targetY,
-                    targetSize, Math.round(p * 340), color);
-        }
-    }
-
-    // 두 몸체가 실제로 겹칠 만큼만 전진한다. 좁은 PvP 무대에서도 화면 밖으로 나가지 않는다. 
-    private static int attackAdvance(Stage s, boolean rival) {
-        int actor = rival ? s.monsterSize : s.portraitW;
-        int target = rival ? s.portraitW : s.monsterSize;
-        int gap = Math.abs(s.playerCenterX() - s.monsterX);
-        return Math.max(12, Math.min(Math.round(s.w * 0.29f), gap - actor / 4 - target / 4));
+    private static void paintItemAcquisition(Graphics2D g, ArenaStage s, ArenaVisual visual, float p) {
+        int x = visual.targetMonster ? s.monsterX : s.playerCenterX();
+        int y = visual.targetMonster ? s.monsterCenterY() : s.portraitY;
+        ArenaAttackPainter.paintBurst(g, x, y, p, visual.serial, GOLD, 12);
+        ArenaFeedbackPainter.paintFloating(g, x + (visual.targetMonster ? 0 : 20),
+                y - 10, p, "ITEM GET!", GOLD, 14);
     }
 
     private static BufferedImage poseArt(BufferedImage base, BufferedImage windup, BufferedImage strike,
@@ -1636,469 +912,6 @@ public final class PixelArena extends JComponent {
         if (attackAge >= 0 && attackAge < 130 && windup != null) return windup;
         if (attackAge >= 130 && attackAge < 425 && strike != null) return strike;
         return base;
-    }
-
-    private static void paintDashTrail(Graphics2D g, int originX, int headX, int bodyY, int foot,
-                                       Color color, float progress, int direction) {
-        int tail = originX - direction * 9;
-        int alpha = Math.round(170 * (0.45f + progress * 0.55f));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha / 3));
-        g.fillPolygon(new int[] { tail, headX, headX - direction * 8, tail },
-                new int[] { bodyY - 12, bodyY - 5, bodyY + 9, bodyY + 14 }, 4);
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
-        g.fillRect(Math.min(tail, headX), foot - 7, Math.max(2, Math.abs(headX - tail)), 3);
-        g.setColor(new Color(255, 247, 232, Math.max(0, alpha - 45)));
-        g.fillRect(headX - direction * 8, bodyY + 3, 8, 3);
-    }
-
-    /** 무기/주먹의 짧은 궤적. 타격 범위에만 그려 원거리 탄환으로 보이지 않게 한다. */
-    private static void paintMeleeArc(Graphics2D g, int x, int y, int radius, float p,
-                                      Color color, int direction) {
-        float grow = smooth(p);
-        int alpha = Math.max(0, Math.round(245 * (1f - grow * 0.8f)));
-        int reach = Math.max(10, Math.round(radius * (0.30f + grow * 0.70f)));
-        Stroke previous = g.getStroke();
-        g.setStroke(new BasicStroke(Math.max(3f, radius / 10f), BasicStroke.CAP_SQUARE,
-                BasicStroke.JOIN_BEVEL));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
-        g.drawLine(x - direction * reach / 2, y - reach, x + direction * reach / 2, y + reach);
-        g.setStroke(new BasicStroke(2f));
-        g.setColor(new Color(255, 247, 232, alpha));
-        g.drawLine(x - direction * reach / 2 - direction * 3, y - reach,
-                x + direction * reach / 2 - direction * 3, y + reach);
-        g.setStroke(previous);
-    }
-
-    /** 피격체 표면의 금과 밝은 접촉점. 실제 피해를 받은 순간부터만 보인다. */
-    private static void paintHitFracture(Graphics2D g, int x, int y, int size, long hitAge, Color color) {
-        if (hitAge < 0 || hitAge >= 180) return;
-        float fade = 1f - hitAge / 180f;
-        int reach = Math.max(10, Math.round(size * (0.21f + hitAge / 700f)));
-        g.setColor(new Color(255, 247, 232, Math.round(210 * fade)));
-        g.fillRect(x - 5, y - 5, 10, 10);
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.round(240 * fade)));
-        g.drawLine(x - reach, y - reach / 2, x - 4, y - 2);
-        g.drawLine(x + 4, y + 2, x + reach, y + reach / 2);
-        g.drawLine(x - reach / 2, y + reach, x - 2, y + 4);
-        g.drawLine(x + 2, y - 4, x + reach / 2, y - reach);
-    }
-
-    /** PvE 일반/엘리트는 직접 공격하고 보스만 원거리 기술을 쓴다. */
-    private void paintMonsterAttack(Graphics2D g, Stage s, long age, int seed) {
-        if (online) {
-            paintHumanAttack(g, s, age, seed, true);
-            return;
-        }
-        if (pattern != MonsterTier.BOSS) {
-            paintHumanAttack(g, s, age, seed, true);
-            return;
-        }
-        paintBossProjectile(g, s, age, seed);
-    }
-
-    private void paintBossProjectile(Graphics2D g, Stage s, long age, int seed) {
-        Color motif = CHAPTER_GRADUATION.equals(chapter) ? PINK
-                : CHAPTER_EMPLOYMENT.equals(chapter) ? CYAN : GOLD;
-        boolean boss = pattern == MonsterTier.BOSS;
-        int fromX = s.monsterX + s.monsterSize / 4, fromY = s.monsterCenterY();
-        int toX = s.playerCenterX(), toY = s.playerCenterY();
-        if (age < 140) paintCharge(g, fromX, fromY, age / 140f, motif, seed, boss ? 32 : 27);
-        paintArcStreak(g, fromX, fromY, toX, toY, age, 140, seed, motif, -30);
-        if (age >= 80 && age < IMPACT_MS) {
-            float t = (age - 80) / (float) (IMPACT_MS - 80);
-            float ease = t * t;
-            int x = Math.round(fromX + (toX - fromX) * ease);
-            int y = Math.round(fromY + (toY - fromY) * ease - (float) Math.sin(t * Math.PI) * 30);
-            paintBossProjectileTrail(g, fromX, fromY, toX, toY, t, motif);
-            int orb = clampSize(s.w / 14, 16, 28);
-            g.setColor(new Color(motif.getRed(), motif.getGreen(), motif.getBlue(), 70));
-            g.fillOval(x - orb, y - orb, orb * 2, orb * 2);
-            paintMonsterProjectile(g, x, y, orb, motif, boss);
-        }
-        if (age >= IMPACT_MS) {
-            float p = Math.min(1f, (age - IMPACT_MS) / 360f);
-            paintShockwave(g, toX, toY, p, Math.round(s.portraitW * (boss ? 1.32f : 1.15f)), motif, seed);
-            paintSlash(g, toX, toY, Math.round(s.portraitW * 0.75f), p, motif,
-                    CHAPTER_UNIVERSITY.equals(chapter));
-            paintBurst(g, toX, toY, p, seed, motif, boss ? 20 : 12);
-            if (CHAPTER_GRADUATION.equals(chapter)) paintBlockDebris(g, toX, toY, p, seed);
-        }
-    }
-    private static void paintBossProjectileTrail(
-        Graphics2D g, int fromX, int fromY,
-        int toX, int toY, float t, Color motif) {
-
-        for (int trail = 5; trail >= 0; trail--) {
-            float tt = Math.max(0, t - trail * 0.05f);
-            float te = tt * tt;
-
-            int tx = Math.round(fromX + (toX - fromX) * te);
-            int ty = Math.round(fromY + (toY - fromY) * te
-                    - (float) Math.sin(tt * Math.PI) * 30);
-
-            int size = 20 - trail * 3;
-
-            g.setColor(new Color(
-                    motif.getRed(),
-                    motif.getGreen(),
-                    motif.getBlue(),
-                    200 - trail * 30));
-
-            g.fillRect(tx - size / 2, ty - size / 2, size, size);
-        }
-    }
-    
-    private void paintMonsterProjectile(Graphics2D g, int x, int y, int size, Color motif, boolean boss) {
-        int half = size / 2;
-        if (CHAPTER_GRADUATION.equals(chapter)) {
-            // 논문/재수강 F를 상징하는 접힌 문서.
-            g.setColor(WHITE);
-            g.fillRect(x - half, y - half, size, size);
-            g.setColor(motif);
-            g.drawRect(x - half, y - half, size, size);
-            g.fillRect(x - half + 4, y - half + 4, size / 2, 3);
-            g.fillRect(x - half + 4, y - half + 8, 3, size / 2);
-        } else if (CHAPTER_EMPLOYMENT.equals(chapter)) {
-            // 코딩 테스트/면접의 꺾쇠 기호.
-            g.setColor(new Color(6, 16, 39));
-            g.fillRect(x - half, y - half, size, size);
-            g.setColor(motif);
-            g.drawRect(x - half, y - half, size, size);
-            g.drawLine(x - 3, y - 7, x - 9, y);
-            g.drawLine(x - 9, y, x - 3, y + 7);
-            g.drawLine(x + 3, y - 7, x + 9, y);
-            g.drawLine(x + 9, y, x + 3, y + 7);
-        } else {
-            // 교정 분필과 강의 보드의 가장 짧은 형태.
-            g.setColor(new Color(27, 20, 48));
-            g.fillRect(x - half, y - half, size, size);
-            g.setColor(motif);
-            g.drawRect(x - half, y - half, size, size);
-            g.setColor(WHITE);
-            g.fillRect(x - half + 3, y - 3, size - 6, 6);
-        }
-        if (boss) {
-            g.setColor(CORAL);
-            drawDiamond(g, x, y, half + 7);
-        }
-    }
-
-    /** 공격 시작점의 픽셀 링과 안쪽으로 모이는 불꽃. 공격 중에만 그린다. */
-    private static void paintCharge(Graphics2D g, int x, int y, float p, Color color, int seed, int radius) {
-        int alpha = Math.round(185 * p);
-        int outer = Math.round(radius * (1f - 0.42f * p));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
-        g.drawRect(x - outer, y - outer, outer * 2, outer * 2);
-        g.drawRect(x - outer + 3, y - outer + 3, (outer - 3) * 2, (outer - 3) * 2);
-        for (int i = 0; i < 8; i++) {
-            double angle = (i + seed % 8) * Math.PI / 4;
-            int distance = Math.round(radius * (1.5f - p));
-            int px = x + (int) Math.round(Math.cos(angle) * distance);
-            int py = y + (int) Math.round(Math.sin(angle) * distance);
-            g.fillRect(px - 2, py - 2, 5, 5);
-        }
-        int core = Math.round(5 + 14 * p);
-        g.setColor(new Color(255, 247, 232, Math.round(230 * p)));
-        g.fillRect(x - core / 2, y - core / 2, core, core);
-    }
-
-    /** 여러 조각의 이동을 묶어 주는 짧은 발광 궤적. 착탄 뒤에는 남지 않는다. */
-    private static void paintArcStreak(Graphics2D g, int fromX, int fromY, int toX, int toY,
-                                       long age, int startMs, int seed, Color color, int arc) {
-        if (age < startMs || age >= IMPACT_MS) return;
-        float t = (age - startMs) / (float) (IMPACT_MS - startMs);
-        float head = t * t * (3f - 2f * t);
-        float tail = Math.max(0f, head - 0.25f);
-        int hx = Math.round(fromX + (toX - fromX) * head);
-        int hy = Math.round(fromY + (toY - fromY) * head - (float) Math.sin(head * Math.PI) * arc);
-        int tx = Math.round(fromX + (toX - fromX) * tail);
-        int ty = Math.round(fromY + (toY - fromY) * tail - (float) Math.sin(tail * Math.PI) * arc);
-        Stroke prior = g.getStroke();
-        g.setStroke(new BasicStroke(11f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 65));
-        g.drawLine(tx, ty, hx, hy);
-        g.setStroke(new BasicStroke(4f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 205));
-        g.drawLine(tx, ty, hx, hy);
-        g.setStroke(prior);
-        g.setColor(WHITE);
-        g.fillRect(hx - 4, hy - 4, 8, 8);
-        // 빛줄기 양옆의 점은 매 프레임 같은 좌표를 써서 불규칙하게 깜박이지 않는다.
-        int offset = seed % 2 == 0 ? 9 : -9;
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 180));
-        g.fillRect(hx - 2, hy + offset - 2, 4, 4);
-    }
-
-    /** 착탄 순간 두 겹의 각진 파문과 방사형 파편을 만든다. */
-    private static void paintShockwave(Graphics2D g, int x, int y, float p, int radius, Color color, int seed) {
-        if (p >= 0.8f) return;
-        float fade = 1f - p / 0.8f;
-        int outer = Math.round(radius * (0.18f + p));
-        int inner = Math.max(3, Math.round(outer * 0.64f));
-        Stroke prior = g.getStroke();
-        g.setStroke(new BasicStroke(4f));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.round(190 * fade)));
-        drawDiamond(g, x, y, outer);
-        g.setStroke(new BasicStroke(2f));
-        g.setColor(new Color(255, 247, 232, Math.round(225 * fade)));
-        drawDiamond(g, x, y, inner);
-        g.setStroke(prior);
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.round(220 * fade)));
-        for (int i = 0; i < 8; i++) {
-            double angle = (i + (seed % 3) * 0.2) * Math.PI / 4;
-            int near = outer + 4;
-            int far = outer + Math.round(14 * fade);
-            g.drawLine(x + (int) (Math.cos(angle) * near), y + (int) (Math.sin(angle) * near),
-                    x + (int) (Math.cos(angle) * far), y + (int) (Math.sin(angle) * far));
-        }
-    }
-
-    private static void drawDiamond(Graphics2D g, int x, int y, int radius) {
-        g.drawLine(x, y - radius, x + radius, y);
-        g.drawLine(x + radius, y, x, y + radius);
-        g.drawLine(x, y + radius, x - radius, y);
-        g.drawLine(x - radius, y, x, y - radius);
-    }
-
-    private static int clampSize(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
-
-    private static void paintShards(Graphics2D g, int fromX, int fromY, int toX, int toY,
-                                    long age, int startMs, int endMs, int seed, int arc, int shard) {
-        for (int i = 0; i < 5; i++) {
-            long local = age - startMs - i * 26;
-            float t = local / (float) (endMs - startMs - 4 * 26);
-            if (t <= 0f || t >= 1f) continue;
-            float ease = t < .5f ? 2 * t * t : 1 - (float) Math.pow(-2 * t + 2, 2) / 2;
-            int height = 50 + (i % 3) * 22;
-            paintShardTrail(g, fromX, fromY, toX, toY, ease, height, seed, arc, shard, i);
-        }
-    }
-    private static void paintShardTrail(Graphics2D g, int fromX, int fromY, int toX, int toY, float ease, int height, int seed, int arc, int shard, int i) {
-        for (int trail = 4; trail >= 0; trail--) {
-            float tt = Math.max(0f, ease - trail * 0.045f);
-
-            int x = Math.round(fromX + (toX - fromX) * tt);
-            int y = Math.round(fromY + (toY - fromY) * tt
-                    + arc * (float) Math.sin(tt * Math.PI) * height);
-
-            Color color = SHARDS[(i + seed) % SHARDS.length];
-
-            int size = trail == 0
-                    ? shard
-                    : Math.max(3, shard - 2 - trail * 3);
-
-            g.setColor(trail == 0
-                    ? color
-                    : new Color(color.getRed(), color.getGreen(),
-                            color.getBlue(), 160 - trail * 35));
-
-            g.fillRect(x - size / 2, y - size / 2, size, size);
-
-            if (trail == 0) {
-                g.setColor(color.brighter());
-                g.fillRect(x - size / 2 + 1, y - size / 2 + 1, size - 4, 3);
-                g.setColor(UniversityPixelTheme.BLACK);
-                g.drawRect(x - size / 2, y - size / 2, size, size);
-            }
-        }
-    }
-    private static void paintBlockDebris(Graphics2D g, int x, int y, float p, int seed) {
-        for (int i = 0; i < 10; i++) {
-            double angle = -Math.PI / 2 + (i - 4.5) * 0.32 + seed * 0.1;
-            float speed = 60 + (i % 3) * 25;
-            int px = x + (int) (Math.cos(angle) * speed * p);
-            int py = y + (int) (Math.sin(angle) * speed * p + 120 * p * p);
-            Color color = SHARDS[(i + seed) % SHARDS.length];
-            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.max(0, (int) (255 * (1 - p)))));
-            g.fillRect(px - 3, py - 3, 7, 7);
-        }
-    }
-
-    private static void paintSlash(Graphics2D g, int x, int y, int length, float p, Color color, boolean claws) {
-        if (p > 0.85f) return;
-        Stroke prior = g.getStroke();
-        float grow = Math.min(1f, p * 4f);
-        int alpha = (int) (255 * (1f - p / 0.85f));
-        int lines = claws ? 3 : 2;
-        for (int i = 0; i < lines; i++) {
-            int offset = (i - (lines - 1) / 2) * 14;
-            int sx = x - length / 2 + offset, sy = y - length / 2;
-            int ex = Math.round(sx + length * grow), ey = Math.round(sy + length * grow);
-            if (!claws && i == 1) { sx = x + length / 2; ex = Math.round(sx - length * grow); }
-            g.setStroke(new BasicStroke(claws ? 5f : 6f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-            g.setColor(new Color(0, 0, 0, alpha / 2));
-            g.drawLine(sx + 2, sy + 2, ex + 2, ey + 2);
-            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
-            g.drawLine(sx, sy, ex, ey);
-            g.setStroke(new BasicStroke(2f));
-            g.setColor(new Color(255, 255, 255, alpha));
-            g.drawLine(sx, sy, ex, ey);
-        }
-        g.setStroke(prior);
-    }
-
-    private void paintNumber(Graphics2D g, Stage s, Visual visual, long age, String text, Color color) {
-        int x = visual.targetMonster ? s.monsterX + s.monsterSize / 5 : s.playerCenterX();
-        int y = visual.targetMonster ? s.monsterCenterY() - s.monsterSize / 6 : s.portraitY + 10;
-        float pop = age < 120 ? 1.9f - 0.9f * (age / 120f) : 1f;
-        float rise = Math.max(0, age - 300) / 600f;
-        int alpha = age < 650 ? 255 : (int) Math.max(0, 255 * (1 - (age - 650) / 250f));
-        boolean big = visual.amount >= 10;
-        int size = Math.max(18, Math.min(40, (visual.targetMonster ? 28 : 24) + visual.amount / 2));
-        drawPop(g, text, x, y - Math.round(rise * 28), size, pop, color, alpha);
-        if (big && visual.effect == Effect.DAMAGE)
-            drawPop(g, visual.targetMonster ? "HIT!" : "OUCH!", x, y - Math.round(rise * 28) - size,
-                    12, pop, WHITE, alpha);
-    }
-
-    private void paintCallout(Graphics2D g, Stage s, Visual visual, long age) {
-        boolean enemy = visual.targetMonster;
-
-        String text = calloutText(visual);
-        Color color = calloutColor(visual);
-
-        int base = calloutBaseSize(s, visual);
-        float pop = calloutPop(age);
-
-        int alpha = age < 750
-                ? 255
-                : (int) Math.max(0, 255 * (1 - (age - 750) / 250f));
-
-        int y = enemy ? s.top + 28 : s.calloutY();
-
-        int x = enemy
-                ? 14 + textWidth(g, text, base) / 2
-                : s.w / 2;
-
-        paintCalloutBand(g, s, visual, age, y, base, color);
-
-        drawPop(g, text, x, y, base, pop, color, alpha);
-
-        if (visual.combo > 0) {
-            drawPop(
-                    g,
-                    visual.combo + " COMBO",
-                    x,
-                    y + Math.round(base * 0.75f),
-                    Math.max(12, base / 2),
-                    pop,
-                    WHITE,
-                    alpha);
-        }
-    }
-
-    // 표시 문구 결정
-    private static String calloutText(Visual visual) {
-        if (visual.perfect) {
-            return "PERFECT!";
-        }
-
-        if (visual.amount >= 4) {
-            return "TETRIS!";
-        }
-
-        if (visual.amount == 3) {
-            return "TRIPLE";
-        }
-
-        if (visual.amount == 2) {
-            return "DOUBLE";
-        }
-
-        return "SINGLE";
-    }
-
-    // 문구 색상 결정
-    private static Color calloutColor(Visual visual) {
-        if (visual.perfect) {
-            return PINK;
-        }
-
-        if (visual.targetMonster) {
-            return CORAL;
-        }
-
-        if (visual.amount >= 4) {
-            return GOLD;
-        }
-
-        return MINT;
-    }
-
-    // 문구 크기 계산
-    private static int calloutBaseSize(Stage s, Visual visual) {
-        int base;
-
-        if (visual.targetMonster) {
-            base = 18;
-        } else if (visual.amount >= 4 || visual.perfect) {
-            base = 40;
-        } else {
-            base = 30 + visual.amount * 2;
-        }
-
-        return Math.min(base, Math.max(16, s.w / 7));
-    }
-
-    // 등장 애니메이션 배율 계산
-    private static float calloutPop(long age) {
-        if (age < 140) {
-            return 0.4f + 0.85f * (age / 140f);
-        }
-
-        if (age < 220) {
-            return 1.25f - 0.25f * ((age - 140) / 80f);
-        }
-
-        return 1f;
-    }
-
-    // 테트리스 퍼펙트 배너 출력
-    private static void paintCalloutBand(
-        Graphics2D g, Stage s, Visual visual,
-        long age, int y, int base, Color color) {
-
-        if (visual.targetMonster
-                || (visual.amount < 4 && !visual.perfect)
-                || age >= 500) {
-            return;
-        }
-
-        float band = age / 500f;
-
-        g.setColor(new Color(
-                color.getRed(),
-                color.getGreen(),
-                color.getBlue(),
-                (int) (90 * (1 - band))));
-
-        g.fillRect(0, y - base, s.w, base + 14);
-    }
-
-    private void paintFeverBurst(Graphics2D g, Stage s, float p, long now) {
-        int cx = s.w / 2, cy = s.calloutY();
-        Stroke prior = g.getStroke();
-        g.setStroke(new BasicStroke(3f));
-        for (int i = 0; i < 16; i++) {
-            double angle = i * Math.PI / 8 + p * 1.5;
-            int inner = Math.round(20 + 40 * p), outer = Math.round(inner + 60 * (1 - p) + 20);
-            g.setColor(new Color(255, 146, 226, (int) (200 * (1 - p))));
-            g.drawLine(cx + (int) (Math.cos(angle) * inner), cy + (int) (Math.sin(angle) * inner),
-                    cx + (int) (Math.cos(angle) * outer), cy + (int) (Math.sin(angle) * outer));
-        }
-        g.setStroke(prior);
-        float pop = p < 0.12f ? 0.5f + p / 0.12f * 0.7f : 1.2f - Math.min(0.2f, (p - 0.12f));
-        drawPop(g, "FEVER!!", cx, cy, Math.min(42, s.w / 6), pop, PINK, (int) (255 * Math.min(1f, (1 - p) * 3)));
-    }
-
-    private static void paintHealing(Graphics2D g, int x, int y, float p) {
-        for (int i = 0; i < 6; i++) {
-            int crossX = x - 30 + i * 12;
-            int crossY = y + 30 - Math.round(70 * p) - (i % 2) * 14;
-            g.setColor(new Color(78, 227, 154, (int) (255 * (1 - p))));
-            g.fillRect(crossX + 3, crossY, 4, 14);
-            g.fillRect(crossX - 2, crossY + 5, 14, 4);
-        }
     }
 
     private void paintHitFlash(Graphics2D g, int w, int h, long now) {
@@ -2131,7 +944,7 @@ public final class PixelArena extends JComponent {
         }
     }
 
-    private void paintPlates(Graphics2D g, Stage s, long now) {
+    private void paintPlates(Graphics2D g, ArenaStage s, long now) {
         if (widePve) {
             int playerMain = shownMain(playerTrailFrom, playerHp, playerTrailAt, now);
             int playerTrail = shownTrail(playerTrailFrom, playerHp, playerTrailAt, now);
@@ -2154,13 +967,19 @@ public final class PixelArena extends JComponent {
         }
         int monsterMain = shownMain(monsterTrailFrom, monsterHp, monsterTrailAt, now);
         int monsterTrail = shownTrail(monsterTrailFrom, monsterHp, monsterTrailAt, now);
-        String tier = online ? "RIVAL" : pattern == MonsterTier.BOSS ? "BOSS" : pattern == MonsterTier.ELITE ? "ELITE" : MONSTER_LABEL;
-        paintHpPlate(g, 8, 8, s.w - 16, 46, monsterName, tier, monsterMain, monsterTrail, monsterHp, monsterMax,
+        String tier = MONSTER_LABEL;
+        if (online) tier = "RIVAL";
+        else if (pattern == MonsterTier.BOSS) tier = "BOSS";
+        else if (pattern == MonsterTier.ELITE) tier = "ELITE";
+        paintHpPlate(g, 8, 8, s.w - 16, 46, monsterName, tier, monsterMain, monsterTrail, monsterMax,
                 CORAL, now - monsterHitAt >= 0 && now - monsterHitAt < 200 && monsterHitAt >= 0);
         int playerMain = shownMain(playerTrailFrom, playerHp, playerTrailAt, now);
         int playerTrail = shownTrail(playerTrailFrom, playerHp, playerTrailAt, now);
-        paintHpPlate(g, 8, s.h - 52, s.w - 16, 44, playerName, feverActive ? "FEVER" : online ? "YOU" : "HP", playerMain, playerTrail,
-                playerHp, playerMax, feverActive ? PINK : MINT,
+        String playerTier = "HP";
+        if (feverActive) playerTier = "FEVER";
+        else if (online) playerTier = "YOU";
+        paintHpPlate(g, 8, s.h - 52, s.w - 16, 44, playerName, playerTier, playerMain, playerTrail,
+                playerMax, feverActive ? PINK : MINT,
                 now - playerHitAt >= 0 && now - playerHitAt < 200 && playerHitAt >= 0);
     }
 
@@ -2208,8 +1027,14 @@ public final class PixelArena extends JComponent {
             g.setColor(Color.WHITE);
             g.drawString(numbers, textX, textY);
 
-            int bx = x + 1, barY = y + 21, bw = width - 2, barH = 20;
-            int innerX = bx + 3, innerY = barY + 3, innerW = bw - 6, innerH = barH - 6;
+            int bx = x + 1;
+            int barY = y + 21;
+            int bw = width - 2;
+            int barH = 20;
+            int innerX = bx + 3;
+            int innerY = barY + 3;
+            int innerW = bw - 6;
+            int innerH = barH - 6;
             g.setColor(new Color(0x101818));
             g.fillRoundRect(bx, barY, bw, barH, 18, 18);
             g.setColor(new Color(0x3B4142));
@@ -2232,7 +1057,7 @@ public final class PixelArena extends JComponent {
     }
 
     private static void paintHpPlate(Graphics2D g, int x, int y, int width, int height, String name, String tag,
-                                     int main, int trail, int hp, int max, Color fill, boolean flash) {
+                                     int main, int trail, int max, Color fill, boolean flash) {
         g.setColor(UniversityPixelTheme.BLACK);
         g.fillRect(x, y, width, height);
         g.setColor(flash ? new Color(0xF4D6CB) : UniversityPixelTheme.PANEL);
@@ -2260,7 +1085,10 @@ public final class PixelArena extends JComponent {
         }
         g.setColor(main * 10 <= max * 3 ? CORAL : UniversityPixelTheme.TEXT_SUB);
         g.drawString(numbers, numbersX, y + 18);
-        int barX = x + 6, barY = y + 24, barW = width - 12, barH = height - 30;
+        int barX = x + 6;
+        int barY = y + 24;
+        int barW = width - 12;
+        int barH = height - 30;
         g.setColor(UniversityPixelTheme.BLACK);
         g.fillRect(barX, barY, barW, barH);
         g.setColor(UniversityPixelTheme.PANEL_LIGHT);
@@ -2281,7 +1109,7 @@ public final class PixelArena extends JComponent {
     }
 
     /** 전투 시작 안내: 상대 이름과 READY → FIGHT! */
-    private void paintIntro(Graphics2D g, Stage s, long now) {
+    private void paintIntro(Graphics2D g, ArenaStage s, long now) {
         // PvE는 중앙 보드가 무대 위에 놓여 READY/FIGHT 배너가 뒤에 가려진다.
         // 진행을 가리는 중복 연출을 제거하고 온라인 대전의 시작 연출만 유지한다.
         if (widePve && !online) return;
@@ -2290,7 +1118,8 @@ public final class PixelArena extends JComponent {
         if (age > 1500) { introAt = -1; return; }
         int y = s.calloutY() + 10;
         int bandH = Math.min(64, s.w / 4);
-        float open = Math.min(1f, age / 180f), close = age > 1250 ? (age - 1250) / 250f : 0f;
+        float open = Math.min(1f, age / 180f);
+        float close = age > 1250 ? (age - 1250) / 250f : 0f;
         int bandW = Math.round(s.w * open * (1 - close));
         g.setColor(new Color(3, 3, 13, 220));
         g.fillRect((s.w - bandW) / 2, y - bandH + 12, bandW, bandH);
@@ -2299,23 +1128,24 @@ public final class PixelArena extends JComponent {
         g.fillRect((s.w - bandW) / 2, y + 9, bandW, 3);
         if (close > 0) return;
         if (age < 700) {
-            drawPop(g, "VS  " + monsterName, s.w / 2, y - bandH + 30, 13, 1f, UniversityPixelTheme.TEXT_ON_DARK, Math.min(255, (int) (age * 2)));
-            drawPop(g, "READY?", s.w / 2, y, Math.min(40, s.w / 6), age < 140 ? 0.6f + age / 350f : 1f, WHITE, 255);
+            ArenaFeedbackPainter.drawPop(g, "VS  " + monsterName, s.w / 2, y - bandH + 30, 13, 1f, UniversityPixelTheme.TEXT_ON_DARK, Math.min(255, (int) (age * 2)));
+            ArenaFeedbackPainter.drawPop(g, "READY?", s.w / 2, y, Math.min(40, s.w / 6), age < 140 ? 0.6f + age / 350f : 1f, WHITE, 255);
         } else {
             long fight = age - 700;
             float pop = fight < 120 ? 2.2f - 1.2f * (fight / 120f) : 1f;
-            drawPop(g, "FIGHT!", s.w / 2, y, Math.min(46, s.w / 5), pop, GOLD, 255);
+            ArenaFeedbackPainter.drawPop(g, "FIGHT!", s.w / 2, y, Math.min(46, s.w / 5), pop, GOLD, 255);
         }
     }
 
-    private void paintFinish(Graphics2D g, Stage s, long now) {
+    private void paintFinish(Graphics2D g, ArenaStage s, long now) {
         if (finishedAt < 0) return;
         long age = now - finishedAt;
         if (!effectsEnabled) age = 2000;
         float p = Math.min(1f, age / 500f);
         g.setColor(new Color(5, 4, 20, Math.round(120 * p)));
         g.fillRect(0, s.top - 4, s.w, s.bottom - s.top + 8);
-        String text = won ? (online ? "WIN!" : "K.O.!") : "DEFEAT";
+        String text = "DEFEAT";
+        if (won) text = online ? "WIN!" : "K.O.!";
         Color color = won ? GOLD : CORAL;
         int y = s.calloutY() + 10;
         float band = Math.min(1f, age / 220f);
@@ -2326,8 +1156,8 @@ public final class PixelArena extends JComponent {
         g.fillRect(0, y - bandH + 12, Math.round(s.w * band), 3);
         g.fillRect(s.w - Math.round(s.w * band), y + 9, Math.round(s.w * band), 3);
         float pop = age < 160 ? 2f - age / 160f : 1f;
-        drawPop(g, text, s.w / 2, y, Math.min(48, s.w / 5), pop, color, 255);
-        if (won && age < 1200) paintBurst(g, s.w / 2, y - 14, Math.min(1f, age / 1200f), 3, GOLD, 24);
+        ArenaFeedbackPainter.drawPop(g, text, s.w / 2, y, Math.min(48, s.w / 5), pop, color, 255);
+        if (won && age < 1200) ArenaAttackPainter.paintBurst(g, s.w / 2, y - 14, Math.min(1f, age / 1200f), 3, GOLD, 24);
     }
 
     private void paintFrame(Graphics2D g, int w, int h, long now) {
@@ -2340,136 +1170,7 @@ public final class PixelArena extends JComponent {
         if (feverActive) g.drawRect(2, 2, w - 5, h - 5);
     }
 
-    private static void paintBurst(Graphics2D g, int x, int y, float progress,
-                                   int serial, Color color, int count) {
-        int opacity = Math.max(0, Math.round(255 * (1f - progress)));
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), opacity));
-        for (int index = 0; index < count; index++) {
-            double angle = (index * 6.28318 / count) + serial * .27;
-            int distance = 8 + Math.round(60 * progress * (0.64f + (index % 4) * .13f));
-            int px = x + (int) (Math.cos(angle) * distance);
-            int py = y + (int) (Math.sin(angle) * distance);
-            int size = Math.max(2, 7 - Math.round(progress * 5));
-            g.fillRect(px, py, size, size);
-        }
-        if (progress < .4f) {
-            int radius = 10 + Math.round(progress * 90);
-            Stroke prior = g.getStroke();
-            g.setStroke(new BasicStroke(3f));
-            g.drawOval(x - radius, y - radius, radius * 2, radius * 2);
-            g.setStroke(prior);
-        }
-    }
-
-    private static void paintItemEffect(Graphics2D g, int w, int h, int x, int y,
-                                        float progress, Visual visual, Color color) {
-        String id = visual.itemId;
-        g.setColor(color);
-        if ("heal".equals(id)) {
-            paintHealing(g, x, y, progress);
-        } else if ("shield".equals(id)) {
-            int radius = 35 + Math.round(18 * progress);
-            Stroke prior = g.getStroke();
-            g.setStroke(new BasicStroke(3f));
-            g.drawOval(x - radius, y - radius, radius * 2, radius * 2);
-            g.drawOval(x - radius + 6, y - radius + 6, (radius - 6) * 2, (radius - 6) * 2);
-            g.setStroke(prior);
-        } else if (ITEM_DAMAGE_BOOST.equals(id)) {
-            for (int i = 0; i < 4; i++) {
-                int baseY = y + 30 - i * 16 - Math.round(progress * 30);
-                g.fillPolygon(new int[] { x - 12, x, x + 12 }, new int[] { baseY, baseY - 12, baseY }, 3);
-            }
-        } else if (ITEM_GARBAGE_BOMB.equals(id)) {
-            paintBurst(g, x, y, progress, visual.serial, color, 22);
-            paintBlockDebris(g, x, y, progress, visual.serial);
-        } else if ("line_cleaner".equals(id)) {
-            int sweep = (int) ((w + 90) * progress) - 45;
-            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 90));
-            g.fillRect(0, y - 8, sweep, 16);
-            g.setColor(color);
-            g.fillRect(sweep - 3, y - 20, 6, 40);
-        } else if (ITEM_FEVER_CHARGE.equals(id)) {
-            paintBurst(g, x, y, progress, visual.serial, color, 18);
-        } else if (ITEM_TIME_WARP.equals(id)) {
-            int radius = 30 + Math.round(progress * 16);
-            Stroke prior = g.getStroke();
-            g.setStroke(new BasicStroke(3f));
-            g.drawOval(x - radius, y - radius, radius * 2, radius * 2);
-            double hand = progress * Math.PI * 4;
-            g.drawLine(x, y, x + (int) (Math.cos(hand) * (radius - 8)), y + (int) (Math.sin(hand) * (radius - 8)));
-            g.setStroke(prior);
-        } else if (ITEM_NULLIFY.equals(id)) {
-            int radius = 18 + Math.round(34 * progress);
-            Stroke prior = g.getStroke();
-            g.setStroke(new BasicStroke(4f));
-            g.drawLine(x - radius, y - radius, x + radius, y + radius);
-            g.drawLine(x + radius, y - radius, x - radius, y + radius);
-            g.setStroke(prior);
-        } else {
-            paintBurst(g, x, y, progress, visual.serial, color, 10);
-        }
-    }
-
-    private static void paintFloating(Graphics2D g, int x, int y, float p, String text, Color color, int size) {
-        int alpha = p < 0.8f ? 255 : (int) (255 * (1 - (p - 0.8f) / 0.2f));
-        drawPop(g, text, x, y - Math.round(24 * p), size, 1f, color, alpha);
-    }
-
-    /** 검은 외곽선을 두른 큰 글자. 가운데 정렬, scale은 팝업 효과용. */
-    private static void drawPop(Graphics2D g, String text, int cx, int baseline, int size, float scale, Color color, int alpha) {
-        if (alpha <= 0) return;
-        Graphics2D t = (Graphics2D) g.create();
-        try {
-            t.setFont(UniversityPixelTheme.font(size, Font.BOLD));
-            FontMetrics m = t.getFontMetrics();
-            int width = m.stringWidth(text);
-            AffineTransform at = new AffineTransform();
-            at.translate(cx, baseline - m.getAscent() / 3.0);
-            at.scale(scale, scale);
-            at.translate(-width / 2.0, m.getAscent() / 3.0);
-            t.transform(at);
-            t.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.min(1f, alpha / 255f)));
-            t.setColor(UniversityPixelTheme.BLACK);
-            int o = Math.max(2, size / 12);
-            for (int dx = -o; dx <= o; dx += o) {
-                for (int dy = -o; dy <= o; dy += o) {
-                    if (dx != 0 || dy != 0) {
-                        t.drawString(text, dx, dy);
-                    }
-                }
-            }
-                t.drawString(text, o, o + 1);
-            t.setColor(color);
-            t.drawString(text, 0, 0);
-        } finally { t.dispose(); }
-    }
-
-    private static int textWidth(Graphics2D g, String text, int size) {
-        return g.getFontMetrics(UniversityPixelTheme.font(size, Font.BOLD)).stringWidth(text);
-    }
-
-    private static String itemLabel(String id) {
-        if ("heal".equals(id)) return "회복!";
-        if ("shield".equals(id)) return "보호막!";
-        if (ITEM_DAMAGE_BOOST.equals(id)) return "공격 증폭!";
-        if (ITEM_GARBAGE_BOMB.equals(id)) return "가비지 폭탄!";
-        if ("line_cleaner".equals(id)) return "줄 정리!";
-        if (ITEM_FEVER_CHARGE.equals(id)) return "피버 충전!";
-        if (ITEM_TIME_WARP.equals(id)) return "시간 왜곡!";
-        if (ITEM_NULLIFY.equals(id)) return "무효화!";
-        return "ITEM!";
-    }
-
-    private static Color itemColor(String id) {
-        if (ITEM_GARBAGE_BOMB.equals(id)) return CORAL;
-        if (ITEM_TIME_WARP.equals(id)) return new Color(0x7BBEFF);
-        if (ITEM_NULLIFY.equals(id)) return new Color(0xAD85EC);
-        if (ITEM_FEVER_CHARGE.equals(id)) return PINK;
-        if (ITEM_DAMAGE_BOOST.equals(id)) return GOLD;
-        return MINT;
-    }
-
-    private static int duration(Effect effect) {
+    private static int duration(ArenaVisual.Effect effect) {
         switch (effect) {
             case ATTACK: case MONSTER_ATTACK: return IMPACT_MS + 380;
             case DAMAGE: case HEAL: return 900;
@@ -2478,36 +1179,6 @@ public final class PixelArena extends JComponent {
             case VICTORY: case DEFEAT: return 0;
             default: return 900;
         }
-    }
-
-    /** 준비 동작, 전진, 착탄 경직, 복귀를 타임스탬프 하나로 계산한다. */
-    private static float attackPose(long age) {
-        if (age < 0 || age >= 720) return 0f;
-        if (age < 100) return -0.14f * smooth(age / 100f);
-        if (age < 310) return -0.14f + 1.14f * smooth((age - 100) / 210f);
-        if (age < 425) return 1f;
-        return 1f - smooth((age - 425) / 295f);
-    }
-
-    private static float smooth(float t) {
-        t = Math.max(0f, Math.min(1f, t));
-        return t * t * (3f - 2f * t);
-    }
-
-    private static int attackLift(long age, int spriteHeight) {
-        if (age < 100 || age >= 520) return 0;
-        if (age < 310) return Math.round((float) Math.sin(Math.PI * (age - 100) / 420f)
-                * spriteHeight * 0.10f);
-        int contactHeight = Math.round(spriteHeight * 0.10f);
-        if (age < 425) return contactHeight;
-        return Math.round(contactHeight * (1f - smooth((age - 425) / 95f)));
-    }
-
-    private static int hitRecoil(long age, int distance) {
-        if (age < 0 || age >= 300) return 0;
-        float impulse = (float) Math.sin(Math.min(1f, age / 60f) * Math.PI / 2);
-        float fade = 1f - age / 300f;
-        return Math.round(distance * impulse * fade * fade);
     }
 
     /** 돌진 중 원래 자리에 남는 잔상. 좌우 방향은 대상의 이동 반대편이다. */
@@ -2536,113 +1207,5 @@ public final class PixelArena extends JComponent {
         return value.isEmpty() ? "" : value + "…";
     }
 
-    /** 크기·좌우 반전별로 축소한 그림을 보관해 매 프레임 큰 원본을 다시 줄이지 않는다. */
-    private static BufferedImage scaled(BufferedImage source, int width, int height, boolean mirrored) {
-        String key = System.identityHashCode(source) + ":" + width + "x" + height + (mirrored ? "m" : "");
-        synchronized (SCALED) {
-            BufferedImage cached = SCALED.get(key);
-            if (cached != null) return cached;
-        }
-        // 원본 비율을 지키며 상자 안에 맞춘다.
-        double ratio = Math.min(width / (double) source.getWidth(), height / (double) source.getHeight());
-        int sw = Math.max(1, (int) Math.round(source.getWidth() * ratio));
-        int sh = Math.max(1, (int) Math.round(source.getHeight() * ratio));
-        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = result.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, ratio < 0.5
-                ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        int x = (width - sw) / 2, y = height - sh;
-        if (mirrored) g.drawImage(source, x + sw, y, -sw, sh, null);
-        else g.drawImage(source, x, y, sw, sh, null);
-        g.dispose();
-        synchronized (SCALED) { SCALED.put(key, result); }
-        return result;
-    }
 
-    /** 피격 섬광용 흰 실루엣. */
-    private static BufferedImage silhouette(BufferedImage source) {
-        String key = System.identityHashCode(source) + ":white";
-        synchronized (SCALED) {
-            BufferedImage cached = SCALED.get(key);
-            if (cached != null) return cached;
-        }
-        BufferedImage result = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++) {
-            int alpha = source.getRGB(x, y) >>> 24;
-            if (alpha > 0) result.setRGB(x, y, (alpha << 24) | 0xFFFFFF);
-        }
-        synchronized (SCALED) { SCALED.put(key, result); }
-        return result;
-    }
-
-    // 투명 여백을 잘라 몬스터가 상자 크기를 꽉 채우게 한다. 
-    private static BufferedImage trim(BufferedImage source) {
-        int[] bounds = findOpaqueBounds(source);
-
-        int minX = bounds[0];
-        int minY = bounds[1];
-        int maxX = bounds[2];
-        int maxY = bounds[3];
-
-        if (maxX < minX || maxY < minY) {
-            return source;
-        }
-
-        minX = Math.max(0, minX - 2);
-        minY = Math.max(0, minY - 2);
-        maxX = Math.min(source.getWidth() - 1, maxX + 2);
-        maxY = Math.min(source.getHeight() - 1, maxY + 2);
-
-        return source.getSubimage(
-                minX, minY,
-                maxX - minX + 1,
-                maxY - minY + 1);
-    }
-    private static int[] findOpaqueBounds(BufferedImage source) {
-        int minX = source.getWidth();
-        int minY = source.getHeight();
-        int maxX = -1;
-        int maxY = -1;
-
-        for (int y = 0; y < source.getHeight(); y += 2) {
-            for (int x = 0; x < source.getWidth(); x += 2) {
-                if ((source.getRGB(x, y) >>> 24) > 16) {
-                    minX = Math.min(minX, x);
-                    minY = Math.min(minY, y);
-                    maxX = Math.max(maxX, x);
-                    maxY = Math.max(maxY, y);
-                }
-            }
-        }
-
-        return new int[] { minX, minY, maxX, maxY };
-    }
-
-    private static BufferedImage readArt(String path) {
-        try (InputStream stream = PixelArena.class.getResourceAsStream(path)) {
-            return stream == null ? null : ImageIO.read(stream);
-        } catch (IOException exception) { return null; }
-    }
-
-    private static final class Visual {
-        final Effect effect;
-        final int amount;
-        final boolean targetMonster;
-        final long started;
-        final int serial;
-        final String itemId;
-        final int combo;
-        final boolean perfect;
-        Visual(Effect effect, int amount, boolean targetMonster, long started,
-               int serial, String itemId, int combo, boolean perfect) {
-            this.effect = effect;
-            this.amount = amount;
-            this.targetMonster = targetMonster;
-            this.started = started;
-            this.serial = serial;
-            this.itemId = itemId;
-            this.combo = combo;
-            this.perfect = perfect;
-        }
-    }
 }

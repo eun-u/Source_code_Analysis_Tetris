@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.app.session;
+package kr.ac.jbnu.se.tetris.app;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -6,12 +6,20 @@ import java.util.List;
 import java.util.function.LongSupplier;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import kr.ac.jbnu.se.tetris.app.MonsterSession;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.battle.BattleResult;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.ui.ScreenRouter;
+import kr.ac.jbnu.se.tetris.app.session.CommandOutcome;
+import kr.ac.jbnu.se.tetris.app.session.MatchSession;
+import kr.ac.jbnu.se.tetris.app.session.SessionCapabilities;
+import kr.ac.jbnu.se.tetris.app.session.SessionListener;
+import kr.ac.jbnu.se.tetris.app.session.SessionMode;
+import kr.ac.jbnu.se.tetris.app.session.SessionPhase;
+import kr.ac.jbnu.se.tetris.app.session.SessionSnapshot;
+import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
+import kr.ac.jbnu.se.tetris.app.session.Subscription;
 
 /** 로컬 전투의 시계·AI 실행을 소유하는 EDT 전용 대전 어댑터 */
 public final class LocalMatchSession implements MatchSession {
@@ -39,14 +47,20 @@ public final class LocalMatchSession implements MatchSession {
     @Override public SessionSnapshot getSnapshot() {
         ScreenRouter.requireEdt();
         BattleState state = engine.getBattleState();
-        SessionPhase phase = closed ? SessionPhase.CLOSED : failure != null ? SessionPhase.FAILED
-                : state.getStatus() == BattleState.Status.FINISHED ? SessionPhase.FINISHED
-                : state.getStatus() == BattleState.Status.PAUSED ? SessionPhase.PAUSED : SessionPhase.RUNNING;
+        SessionPhase phase = phaseOf(state);
         boolean live = phase == SessionPhase.RUNNING || phase == SessionPhase.PAUSED;
         return new SessionSnapshot(engine.getMatchId(), SessionMode.STORY_PVE, phase,
                 engine.getLocalParticipantId(), engine.getMatchId(), closed || failure != null ? null : state,
                 new SessionCapabilities(phase == SessionPhase.RUNNING, live,
                         phase == SessionPhase.RUNNING, live));
+    }
+
+    private SessionPhase phaseOf(BattleState state) {
+        if (closed) return SessionPhase.CLOSED;
+        if (failure != null) return SessionPhase.FAILED;
+        if (state.getStatus() == BattleState.Status.FINISHED) return SessionPhase.FINISHED;
+        if (state.getStatus() == BattleState.Status.PAUSED) return SessionPhase.PAUSED;
+        return SessionPhase.RUNNING;
     }
 
     @Override public long submit(PlayerIntent intent) {

@@ -32,7 +32,8 @@ public final class GarbageMeter extends JComponent {
     @Override protected void paintComponent(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            int w = getWidth(), h = getHeight();
+            int w = getWidth();
+            int h = getHeight();
             g.setColor(UniversityPixelTheme.BLACK);
             g.fillRect(0, 0, w, h);
             int cell = Math.max(2, (h - 4) / ROWS);
@@ -44,8 +45,9 @@ public final class GarbageMeter extends JComponent {
             int shown = Math.min(ROWS, lines);
             for (int i = 0; i < shown; i++) {
                 int y = h - 2 - (i + 1) * cell;
-                g.setColor(on ? (urgent ? new Color(255, 236, 120) : UniversityPixelTheme.CORAL)
-                        : new Color(120, 30, 50));
+                Color cellColor = new Color(120, 30, 50);
+                if (on) cellColor = urgent ? new Color(255, 236, 120) : UniversityPixelTheme.CORAL;
+                g.setColor(cellColor);
                 g.fillRect(2, y + 1, w - 4, cell - 1);
                 g.setColor(new Color(255, 255, 255, 60));
                 g.fillRect(2, y + 1, w - 4, Math.max(1, cell / 4));

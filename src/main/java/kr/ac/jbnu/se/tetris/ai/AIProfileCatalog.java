@@ -44,7 +44,6 @@ public final class AIProfileCatalog {
             }
             result.put(id, parseProfile(properties, id));
         }
-        if (result.isEmpty()) throw new IllegalArgumentException("No AI profiles");
         rejectUnknownKeys(properties, result.keySet());
         return new AIProfileCatalog(result);
     }
@@ -93,10 +92,9 @@ public final class AIProfileCatalog {
     }
 
     private static boolean isKnownKey(String key, Set<String> profileIds) {
-        for (String id : profileIds) {
-            if (key.startsWith(id + ".") && FIELDS.contains(key.substring(id.length() + 1))) return true;
-        }
-        return false;
+        int separator = key.indexOf('.');
+        return separator > 0 && profileIds.contains(key.substring(0, separator))
+                && FIELDS.contains(key.substring(separator + 1));
     }
 
     private static String required(Properties properties, String key) {

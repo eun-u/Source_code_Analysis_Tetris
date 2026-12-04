@@ -1,4 +1,4 @@
-package kr.ac.jbnu.se.tetris.app.session;
+package kr.ac.jbnu.se.tetris.app;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,10 +9,9 @@ import kr.ac.jbnu.se.tetris.ai.AIPlan;
 import kr.ac.jbnu.se.tetris.ai.AIStrategy;
 import kr.ac.jbnu.se.tetris.ai.PlacementLog;
 import kr.ac.jbnu.se.tetris.ai.PlayerProfile;
-import kr.ac.jbnu.se.tetris.app.MonsterSession;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.core.GameAction;
-import kr.ac.jbnu.se.tetris.core.GameState;
+import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
 
 /** A completed AI plan must publish every command's events with its final battle state. */
 public final class LocalMatchSessionAiEventsTest {
@@ -34,11 +33,7 @@ public final class LocalMatchSessionAiEventsTest {
     }
 
     private static void verifyPlan(List<GameAction.Type> actions, boolean expectRejection) throws Exception {
-        AIStrategy strategy = new AIStrategy() {
-            @Override public AIPlan plan(GameState state) {
-                return new AIPlan(state.getVersion(), actions, 1, 0, 0, false);
-            }
-        };
+        AIStrategy strategy = state -> new AIPlan(state.getVersion(), actions, 1, 0, 0, false);
         AtomicReference<MonsterSession> engine = new AtomicReference<MonsterSession>();
         AtomicReference<LocalMatchSession> session = new AtomicReference<LocalMatchSession>();
         List<SessionUpdate> updates = new ArrayList<SessionUpdate>();

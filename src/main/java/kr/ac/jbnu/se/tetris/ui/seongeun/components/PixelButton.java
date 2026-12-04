@@ -57,7 +57,8 @@ public class PixelButton extends JButton {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            int w = getWidth(), h = getHeight();
+            int w = getWidth();
+            int h = getHeight();
             if (w < 12 || h < 12) return;
             boolean enabled = isEnabled();
             boolean pressed = enabled && getModel().isPressed();
@@ -90,9 +91,9 @@ public class PixelButton extends JButton {
                                     int offset, boolean enabled,
                                     boolean hover, String value) {
 
-        Color base = !enabled
-                ? new Color(0xD1C9B9)
-                : hover ? lighten(accent) : accent;
+        Color base = accent;
+        if (!enabled) base = new Color(0xD1C9B9);
+        else if (hover) base = lighten(accent);
 
         int arc = Math.min(23, Math.max(12, h / 2));
 

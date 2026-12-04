@@ -7,15 +7,12 @@ import kr.ac.jbnu.se.tetris.core.Board;
 import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameEngine;
 import kr.ac.jbnu.se.tetris.core.GameState;
-import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 import kr.ac.jbnu.se.tetris.core.PieceType;
 
 /** 첫 줄 삭제와 연속 삭제의 콤보 관측 검증 */
 public final class PlacementLogTest {
     public static void main(String[] args) throws Exception {
-        GameEngine engine = new GameEngine(new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        GameEngine engine = new GameEngine(() -> PieceType.O);
         PlacementLog log = new PlacementLog();
         check(engine.dispatch(new GameAction(GameAction.Type.START, "local", 0)).isAccepted(), "Start");
         GameState first = engine.getState();

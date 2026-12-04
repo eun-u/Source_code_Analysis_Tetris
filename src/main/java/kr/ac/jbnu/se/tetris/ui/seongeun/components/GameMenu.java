@@ -18,6 +18,7 @@ import javax.swing.*;
  - 선택된 항목은 금색 화살표와 밝은 띠로 표시된다.
 */
 public final class GameMenu extends JPanel {
+    private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(GameMenu.class.getName());
     private final List<Item> items = new ArrayList<Item>();
     private int selected;
     private final Timer pulse = new Timer(60, event -> repaint());
@@ -33,8 +34,8 @@ public final class GameMenu extends JPanel {
         bind(KeyEvent.VK_ENTER, "menu-enter", () -> { if (!items.isEmpty()) items.get(selected).doClick(); });
     }
 
-    public Item add(String title, String description, Color accent) {
-        Item item = new Item(title, description, accent);
+    public Item add(String title) {
+        Item item = new Item(title);
         final int index = items.size();
         items.add(item);
         item.addMouseListener(new MouseAdapter() {
@@ -46,7 +47,10 @@ public final class GameMenu extends JPanel {
 
     // Trim only the TRANSPARENT borders at drawing time; the PNG file stays unchanged.
     private static Rectangle contentBounds(BufferedImage image) {
-        int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
+        int left = image.getWidth();
+        int top = image.getHeight();
+        int right = -1;
+        int bottom = -1;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
                 if ((image.getRGB(x, y) >>> 24) < 40) continue;
@@ -89,17 +93,13 @@ public final class GameMenu extends JPanel {
     @Override public void removeNotify() { pulse.stop(); super.removeNotify(); }
 
     public final class Item extends JButton {
-        private final Color accent;
-        private String description;
         private String badge;
         private Color badgeColor;
         private transient BufferedImage skin;
         private transient Rectangle skinBounds;
 
-        Item(String title, String description, Color accent) {
+        Item(String title) {
             super(title);
-            this.accent = accent;
-            this.description = description;
             setFocusPainted(false);
             setBorderPainted(false);
             setContentAreaFilled(false);
@@ -113,7 +113,7 @@ public final class GameMenu extends JPanel {
         public void setImageResource(String resourcePath) {
             try (InputStream stream = GameMenu.class.getResourceAsStream(resourcePath)) {
                 if (stream == null) {
-                    System.err.println("Missing lobby button image: " + resourcePath);
+                    LOGGER.log(java.util.logging.Level.WARNING, () -> "Missing lobby button image: " + resourcePath);
                     skin = null;
                     skinBounds = null;
                 } else {
@@ -121,14 +121,12 @@ public final class GameMenu extends JPanel {
                     skinBounds = skin == null ? null : contentBounds(skin);
                 }
             } catch (IOException error) {
-                System.err.println("Cannot read lobby button image: " + resourcePath + " / " + error.getMessage());
+                LOGGER.log(java.util.logging.Level.WARNING, () -> "Cannot read lobby button image: " + resourcePath + " / " + error.getMessage());
                 skin = null;
                 skinBounds = null;
             }
             repaint();
         }
-
-        public void setDescription(String description) { this.description = description; repaint(); }
 
         public void setBadge(String badge, Color color) { this.badge = badge; this.badgeColor = color; repaint(); }
 
@@ -140,7 +138,8 @@ public final class GameMenu extends JPanel {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-                int w = getWidth(), h = getHeight();
+                int w = getWidth();
+                int h = getHeight();
                 if (w <= 8 || h <= 8) return;
                 boolean selectedItem = isSelectedItem();
                 boolean pressed = getModel().isPressed();
@@ -210,7 +209,8 @@ public final class GameMenu extends JPanel {
             g.setFont(UniversityPixelTheme.font(10, Font.BOLD));
             FontMetrics metrics = g.getFontMetrics();
             int bw = Math.min(w - 14, metrics.stringWidth(badge) + 15);
-            int bx = w - bw - 7, by = Math.max(3, h - 22);
+            int bx = w - bw - 7;
+            int by = Math.max(3, h - 22);
             g.setColor(new Color(0x321E14));
             g.fillRoundRect(bx - 1, by - 1, bw + 2, 19, 12, 12);
             Color fill = badgeColor == null ? UniversityPixelTheme.PANEL_LIGHT : badgeColor;

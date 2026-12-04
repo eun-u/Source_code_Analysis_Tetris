@@ -62,10 +62,12 @@ public final class OnlineBattleReferenceLayoutTest {
 
         PixelArena arena = field(panel, "arena", PixelArena.class);
         int laneStart = field(arena, "storyRightLaneStart", Integer.class);
-        Class<?> stageClass = Class.forName(PixelArena.class.getName() + "$Stage");
-        Constructor<?> constructor = stageClass.getDeclaredConstructor(PixelArena.class, int.class, int.class);
+        Class<?> stageClass = Class.forName("kr.ac.jbnu.se.tetris.ui.seongeun.components.ArenaStage");
+        Constructor<?> constructor = stageClass.getDeclaredConstructor(
+                int.class, int.class, boolean.class, boolean.class, int.class, boolean.class);
         constructor.setAccessible(true);
-        Object stage = constructor.newInstance(arena, arena.getWidth(), arena.getHeight());
+        Object stage = constructor.newInstance(arena.getWidth(), arena.getHeight(), true, true,
+                laneStart, field(arena, "PLAYER_IDLE", Object.class) != null);
         int x = field(stage, "monsterX", Integer.class);
         int size = field(stage, "monsterSize", Integer.class);
         check(x - size / 2 > laneStart && x + size / 2 < arena.getWidth(),

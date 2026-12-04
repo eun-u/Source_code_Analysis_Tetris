@@ -32,10 +32,6 @@ public final class Piece {
         this.oreCellIndex = -1;
     }
 
-    Piece(PieceType type, long identity, String itemId) {
-        this(type, identity, itemId, itemId == null ? -1 : 0);
-    }
-
     Piece(PieceType type, long identity, String itemId, int oreCellIndex) {
         this(type, 0, copy(SHAPES[type.ordinal()]), identity, itemId, oreCellIndex);
     }
@@ -57,8 +53,7 @@ public final class Piece {
     }
 
     private Piece(PieceType type, int rotation, int[][] cells, long identity, String itemId, int oreCellIndex) {
-        if ((itemId == null && oreCellIndex != -1)
-                || (itemId != null && (oreCellIndex < 0 || oreCellIndex > 3))) {
+        if (!isValidOreCell(itemId, oreCellIndex)) {
             throw new IllegalArgumentException("Invalid ore cell index");
         }
         this.type = type;
@@ -67,6 +62,12 @@ public final class Piece {
         this.identity = identity;
         this.itemId = itemId;
         this.oreCellIndex = oreCellIndex;
+    }
+
+    /** 표시 사본과 실제 블록이 공유하는 광석 칸 규칙. */
+    static boolean isValidOreCell(String itemId, int oreCellIndex) {
+        if (itemId == null) return oreCellIndex == -1;
+        return oreCellIndex >= 0 && oreCellIndex <= 3;
     }
 
     private static int[][] copy(int[][] source) {
@@ -95,22 +96,20 @@ public final class Piece {
     }
 
     public Piece rotateLeft() {
-        if (type == PieceType.O) return this;
-        int[][] rotated = new int[4][2];
-        for (int i = 0; i < 4; i++) {
-            rotated[i][0] = cells[i][1];
-            rotated[i][1] = -cells[i][0];
-        }
-        return new Piece(type, (rotation + 3) % 4, rotated, identity, itemId, oreCellIndex);
+        return rotate(-1);
     }
 
     public Piece rotateRight() {
+        return rotate(1);
+    }
+
+    private Piece rotate(int quarterTurn) {
         if (type == PieceType.O) return this;
         int[][] rotated = new int[4][2];
         for (int i = 0; i < 4; i++) {
-            rotated[i][0] = -cells[i][1];
-            rotated[i][1] = cells[i][0];
+            rotated[i][0] = -quarterTurn * cells[i][1];
+            rotated[i][1] = quarterTurn * cells[i][0];
         }
-        return new Piece(type, (rotation + 1) % 4, rotated, identity, itemId, oreCellIndex);
+        return new Piece(type, (rotation + quarterTurn + 4) % 4, rotated, identity, itemId, oreCellIndex);
     }
 }

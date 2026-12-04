@@ -41,13 +41,6 @@ public final class DifficultyProfile {
 
     public DifficultyProfile(int level, int monsterHp, int playerGravityMillis,
             int monsterDelayMillis, AiStrength aiStrength, AttackStrength attackStrength,
-            SpecialPattern specialPattern, String aiProfileId) {
-        this(level, monsterHp, playerGravityMillis, monsterDelayMillis, aiStrength,
-                attackStrength, specialPattern, aiProfileId, 5);
-    }
-
-    public DifficultyProfile(int level, int monsterHp, int playerGravityMillis,
-            int monsterDelayMillis, AiStrength aiStrength, AttackStrength attackStrength,
             SpecialPattern specialPattern, String aiProfileId, int monsterItemLevel) {
         if (level < 1 || level > 9 || monsterHp < 1 || monsterHp > 10000
                 || playerGravityMillis < 100 || playerGravityMillis > 2000

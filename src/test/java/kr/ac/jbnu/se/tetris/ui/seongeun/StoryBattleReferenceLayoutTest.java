@@ -8,7 +8,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import kr.ac.jbnu.se.tetris.story.MonsterTier;
-import kr.ac.jbnu.se.tetris.app.BackgroundSkin;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.BackgroundSkinAssets;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelArena;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.BattlePanel;
@@ -63,10 +63,12 @@ public final class StoryBattleReferenceLayoutTest {
         int rightLaneStart = (Integer) field(arena, "storyRightLaneStart");
         require(rightLaneStart >= enemy.x + enemy.width - arena.getX(),
                 "Monster lane starts inside the opponent board");
-        Class<?> stageType = Class.forName(PixelArena.class.getName() + "$Stage");
-        Constructor<?> constructor = stageType.getDeclaredConstructor(PixelArena.class, int.class, int.class);
+        Class<?> stageType = Class.forName("kr.ac.jbnu.se.tetris.ui.seongeun.components.ArenaStage");
+        Constructor<?> constructor = stageType.getDeclaredConstructor(
+                int.class, int.class, boolean.class, boolean.class, int.class, boolean.class);
         constructor.setAccessible(true);
-        Object stage = constructor.newInstance(arena, arena.getWidth(), arena.getHeight());
+        Object stage = constructor.newInstance(arena.getWidth(), arena.getHeight(), true, false,
+                rightLaneStart, field(arena, "PLAYER_IDLE") != null);
         int spriteX = (Integer) field(stage, "monsterX");
         int spriteSize = (Integer) field(stage, "monsterSize");
         require(spriteX - spriteSize / 2 > rightLaneStart,

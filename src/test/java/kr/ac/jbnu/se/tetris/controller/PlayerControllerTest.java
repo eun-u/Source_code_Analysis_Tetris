@@ -7,15 +7,12 @@ import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameActionSink;
 import kr.ac.jbnu.se.tetris.core.GameEngine;
 import kr.ac.jbnu.se.tetris.core.GameState;
-import kr.ac.jbnu.se.tetris.core.PieceGenerator;
 import kr.ac.jbnu.se.tetris.core.PieceType;
 
 /** 사람 입력이 공통 명령과 단조 증가 순번으로 전달되는지 확인 */
 public final class PlayerControllerTest {
     public static void main(String[] args) {
-        final GameEngine engine = new GameEngine("player", new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.T; }
-        });
+        final GameEngine engine = new GameEngine("player", () -> PieceType.T);
         final List<GameAction> observed = new ArrayList<GameAction>();
         GameActionSink spy = new GameActionSink() {
             public ActionResult dispatch(GameAction action) {

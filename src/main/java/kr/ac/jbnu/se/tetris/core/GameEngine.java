@@ -151,8 +151,8 @@ public final class GameEngine implements GameActionSink {
 
     private ActionResult start() {
         if (status != GameState.Status.READY) return reject("START requires READY");
-        PreparedPiece next = prepareNextPiece();
-        if (next.reason != null) return reject(next.reason);
+        String failure = prepareNextPiece();
+        if (failure != null) return reject(failure);
         Piece first = consumePreparedPiece();
         status = GameState.Status.RUNNING;
         version++;
@@ -184,8 +184,8 @@ public final class GameEngine implements GameActionSink {
 
     private ActionResult spawnAfterLineClear(GameAction.Type type) {
         if (type != GameAction.Type.GRAVITY_TICK) return reject("Waiting for next gravity tick to spawn");
-        PreparedPiece next = prepareNextPiece();
-        if (next.reason != null) return reject(next.reason);
+        String failure = prepareNextPiece();
+        if (failure != null) return reject(failure);
         Piece piece = consumePreparedPiece();
         version++;
         tick++;
@@ -201,8 +201,8 @@ public final class GameEngine implements GameActionSink {
         Piece previous = activePiece;
         Piece replacement;
         if (heldPiece == null) {
-            PreparedPiece next = prepareNextPiece();
-            if (next.reason != null) return reject(next.reason);
+            String failure = prepareNextPiece();
+            if (failure != null) return reject(failure);
             replacement = consumePreparedPiece();
         } else {
             replacement = copyOf(heldPiece);
@@ -245,11 +245,10 @@ public final class GameEngine implements GameActionSink {
     private ActionResult drop(GameAction.Type type) {
         boolean canMove = board.canPlace(activePiece, pieceX, pieceY - 1);
         LockPreview preview = null;
-        PreparedPiece next = null;
         if (!canMove) {
             preview = previewLock(pieceY, lastSuccessfulRotation);
-            next = prepareForLock(preview);
-            if (next != null && next.reason != null) return reject(next.reason);
+            String failure = prepareForLock(preview);
+            if (failure != null) return reject(failure);
         }
         version++;
         if (type == GameAction.Type.GRAVITY_TICK) tick++;
@@ -259,7 +258,7 @@ public final class GameEngine implements GameActionSink {
             lastSuccessfulRotation = false;
             events.add(event(GameEvent.Type.PIECE_MOVED, activePiece, pieceX, pieceY, 0, null));
         } else {
-            lock(preview, next == null ? null : consumePreparedPiece(), events);
+            lock(preview, events);
         }
         return accepted(events);
     }
@@ -267,17 +266,17 @@ public final class GameEngine implements GameActionSink {
     private ActionResult hardDrop() {
         int landingY = board.landingY(activePiece, pieceX, pieceY);
         LockPreview preview = previewLock(landingY, lastSuccessfulRotation && landingY == pieceY);
-        PreparedPiece next = prepareForLock(preview);
-        if (next != null && next.reason != null) return reject(next.reason);
+        String failure = prepareForLock(preview);
+        if (failure != null) return reject(failure);
         version++;
         List<GameEvent> events = new ArrayList<GameEvent>();
         pieceY = landingY;
-        lock(preview, next == null ? null : consumePreparedPiece(), events);
+        lock(preview, events);
         return accepted(events);
     }
 
-    /** 줄이 지워지지 않는 일반 고정이면 다음 블록을 미리 준비하고, 그 외에는 null을 돌려준다. */
-    private PreparedPiece prepareForLock(LockPreview preview) {
+    /** 일반 고정에 필요한 다음 블록을 미리 준비한다. 실패 사유가 없으면 null. */
+    private String prepareForLock(LockPreview preview) {
         if (battleManaged || preview.linesCleared != 0 || preview.overflow) return null;
         return prepareNextPiece();
     }
@@ -391,7 +390,7 @@ public final class GameEngine implements GameActionSink {
         return accepted(events);
     }
 
-    private void lock(LockPreview preview, Piece next, List<GameEvent> events) {
+    private void lock(LockPreview preview, List<GameEvent> events) {
         Piece placed = activePiece;
         int placedX = pieceX;
         int placedY = pieceY;
@@ -416,7 +415,7 @@ public final class GameEngine implements GameActionSink {
         } else if (battleManaged || preview.linesCleared > 0) {
             awaitingSpawn = true;
         } else {
-            spawn(next, true, events);
+            spawn(consumePreparedPiece(), true, events);
         }
     }
 
@@ -446,7 +445,7 @@ public final class GameEngine implements GameActionSink {
     }
 
     /** 공개 상태를 바꾸기 전에 다음 블록과 미리보기 세 개를 모두 준비 */
-    private PreparedPiece prepareNextPiece() {
+    private String prepareNextPiece() {
         int needed = nextPieces.isEmpty() ? 4 : 1;
         while (reservedPieces.size() < needed) {
             final PieceType type;
@@ -454,15 +453,15 @@ public final class GameEngine implements GameActionSink {
                 type = generator.nextPiece();
             } catch (RuntimeException failure) {
                 String detail = failure.getMessage();
-                return new PreparedPiece("Piece generator failed: "
-                        + failure.getClass().getSimpleName() + (detail == null ? "" : ": " + detail));
+                return "Piece generator failed: "
+                        + failure.getClass().getSimpleName() + (detail == null ? "" : ": " + detail);
             }
             if (type == null || type == PieceType.EMPTY || type == PieceType.GARBAGE) {
-                return new PreparedPiece("Piece generator returned " + type);
+                return "Piece generator returned " + type;
             }
             reservedPieces.addLast(type);
         }
-        return new PreparedPiece(null);
+        return null;
     }
 
     private Piece consumePreparedPiece() {
@@ -507,11 +506,6 @@ public final class GameEngine implements GameActionSink {
             this.overflow = overflow;
             this.collected = collected;
         }
-    }
-
-    private static final class PreparedPiece {
-        private final String reason;
-        private PreparedPiece(String reason) { this.reason = reason; }
     }
 
     private GameEvent event(GameEvent.Type type, Piece piece, int x, int y, int lineCount, String reason) {

@@ -70,7 +70,7 @@ public final class FirebaseMigration {
             }
             System.out.println("Migration complete. Ranked admission remains closed.");
             System.out.println("Verify a live imported bcrypt login canary before client cutover.");
-        } catch (Exception failed) {
+        } catch (IOException | RuntimeException failed) {
             // Export contents include password hashes. Never print raw SDK requests or nested causes.
             System.err.println("Migration failed: " + safe(failed));
             System.exit(1);
@@ -198,15 +198,15 @@ public final class FirebaseMigration {
     }
 
     private static ImportUserRecord importRecord(FirebaseMigrationPlan plan, FirebaseMigrationPlan.User user) {
-        ImportUserRecord.Builder record = ImportUserRecord.builder().setUid(user.getUid())
+        ImportUserRecord.Builder matchRecord = ImportUserRecord.builder().setUid(user.getUid())
                 .setEmail(user.getEmail()).setEmailVerified(user.isEmailVerified())
                 .setDisabled(user.isDisabled()).putCustomClaim(CLAIM_CAMPUS_QUEST, true)
                 .putCustomClaim(CLAIM_MIGRATION_DIGEST, plan.getSha256());
         String displayName = (String) plan.getPlayers().get(user.getUid()).get(DISPLAY_NAME);
-        record.setDisplayName(displayName);
+        matchRecord.setDisplayName(displayName);
         if (user.getBcryptHash() != null)
-            record.setPasswordHash(user.getBcryptHash().getBytes(StandardCharsets.UTF_8));
-        return record.build();
+            matchRecord.setPasswordHash(user.getBcryptHash().getBytes(StandardCharsets.UTF_8));
+        return matchRecord.build();
     }
 
     private static boolean sameUser(FirebaseMigrationPlan plan, FirebaseMigrationPlan.User user,
@@ -272,7 +272,8 @@ public final class FirebaseMigration {
         if (actual == null || expected.size() != actual.size()) return false;
         for (Map.Entry<String, Object> entry : expected.entrySet()) {
             if (!actual.containsKey(entry.getKey())) return false;
-            Object left = entry.getValue(), right = actual.get(entry.getKey());
+            Object left = entry.getValue();
+            Object right = actual.get(entry.getKey());
             if (left instanceof Number && right instanceof Number) {
                 if (((Number) left).longValue() != ((Number) right).longValue()) return false;
             } else if (!Objects.equals(left, right)) return false;

@@ -25,10 +25,10 @@ final class BattleFacade {
 
     /** 시즌 배경이 없으면 장(chapter)에 맞는 기본 배경을 고른다. */
     static BufferedImage pveBackdrop(BufferedImage skinBackdrop, String chapter) {
-        return skinBackdrop != null ? skinBackdrop
-                : "graduation".equals(chapter) ? GRADUATION_BG
-                : "employment".equals(chapter) ? EMPLOYMENT_BG
-                : UNIVERSITY_BG != null ? UNIVERSITY_BG : UNIVERSITY_BATTLE_BG;
+        if (skinBackdrop != null) return skinBackdrop;
+        if ("graduation".equals(chapter)) return GRADUATION_BG;
+        if ("employment".equals(chapter)) return EMPLOYMENT_BG;
+        return UNIVERSITY_BG != null ? UNIVERSITY_BG : UNIVERSITY_BATTLE_BG;
     }
 
     static BufferedImage onlineBackdrop() {
@@ -111,8 +111,10 @@ final class BattleFacade {
 
     /** 칸은 그대로 두고 바깥 여백 5px만 강의동 외벽처럼 감싼다. */
     static void paintBoardFacade(Graphics2D g, Rectangle board) {
-        int x = board.x - 5, y = board.y - 7;
-        int width = board.width + 10, height = board.height + 14;
+        int x = board.x - 5;
+        int y = board.y - 7;
+        int width = board.width + 10;
+        int height = board.height + 14;
         g.setColor(BODY);
         g.fillRect(x, y, width, height);
         g.setColor(EDGE);

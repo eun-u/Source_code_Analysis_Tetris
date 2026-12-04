@@ -10,7 +10,8 @@ import javax.swing.JComponent;
 
 /** 얇은 콘크리트 테두리 안을 칸 단위로 채우는 픽셀 게이지. */
 public final class PixelMeter extends JComponent {
-    private int value, maximum;
+    private int value;
+    private int maximum;
     private Color fill;
 
     public PixelMeter(int maximum, Color fill) {

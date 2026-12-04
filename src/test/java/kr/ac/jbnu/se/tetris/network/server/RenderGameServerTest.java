@@ -1,5 +1,6 @@
 package kr.ac.jbnu.se.tetris.network.server;
 
+import io.netty.channel.Channel;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -15,20 +16,24 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 import kr.ac.jbnu.se.tetris.auth.AuthIdentity;
 import kr.ac.jbnu.se.tetris.auth.AuthException;
 import kr.ac.jbnu.se.tetris.auth.TokenVerifier;
 import kr.ac.jbnu.se.tetris.app.session.OnlineMatchSession;
 import kr.ac.jbnu.se.tetris.app.session.SessionPhase;
 import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
+import kr.ac.jbnu.se.tetris.battle.BattleManager;
 import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RoomCommand;
-import kr.ac.jbnu.se.tetris.network.WebSocketNetworkClient;
+import kr.ac.jbnu.se.tetris.network.protocol.WebSocketNetworkClient;
 import kr.ac.jbnu.se.tetris.network.protocol.WireCodec;
 import kr.ac.jbnu.se.tetris.network.protocol.WireRequest;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;
@@ -45,6 +50,7 @@ public final class RenderGameServerTest {
     };
 
     public static void main(String[] args) throws Exception {
+        serverHelpersKeepEstablishedLogCategory();
         TestStore store = new TestStore();
         TokenVerifier verifier = token -> {
             for (String user : USERS) if (user.equals(token)) {
@@ -64,6 +70,9 @@ public final class RenderGameServerTest {
             if (!requestText(base + "/", null).contains("Match admission: closed"))
                 throw new AssertionError("Public server page must explain closed admission");
             assertEquals(401, request(base + "/admin/status", "GET", null));
+            assertEquals(401, request(base + "/admin/unknown", "GET", null));
+            assertEquals(404, request(base + "/admin/unknown", "GET", "Bearer " + ADMIN));
+            assertEquals(404, request(base + "/admin/open", "GET", "Bearer " + ADMIN));
             assertEquals(503, request(base + "/ws", "GET", "Bearer " + USERS[0]));
             assertEquals(200, request(base + "/admin/open", "POST", "Bearer " + ADMIN));
             assertEquals(200, request(base + "/ready", "GET", null));
@@ -165,7 +174,232 @@ public final class RenderGameServerTest {
         orphanPendingVisibleInDrainStatus(verifier);
         slowAuthRefreshMustNotBlockRanking();
         leaseRestartAndFencing(verifier);
+        closingWaitsForInFlightBegin(verifier);
+        closingDrainsQueuedWinner(verifier);
+        closingPreservesQueuedClientForfeit(verifier);
+        leaseWorkerCloseDoesNotInterruptItself(verifier);
         System.out.println("RenderGameServerTest: PASS");
+    }
+
+    private static void serverHelpersKeepEstablishedLogCategory() throws Exception {
+        String category = RenderGameServer.class.getName();
+        for (Class<?> helper : new Class<?>[] {
+                ServerLauncher.class, ServerHttpEndpoints.class, RankedMatchPersistence.class }) {
+            java.lang.reflect.Field field = helper.getDeclaredField("LOG");
+            field.setAccessible(true);
+            Logger logger = (Logger) field.get(null);
+            if (!category.equals(logger.getName())) {
+                throw new AssertionError(helper.getSimpleName() + " changed log category: " + logger.getName());
+            }
+        }
+    }
+
+    private static void closingWaitsForInFlightBegin(TokenVerifier verifier) throws Exception {
+        BlockingBeginStore store = new BlockingBeginStore();
+        RenderGameServer server = new RenderGameServer(verifier, store, ADMIN, 0);
+        server.start();
+        Probe a = null, b = null;
+        Thread closer = null;
+        try {
+            assertEquals(200, request("http://127.0.0.1:" + server.getPort() + "/admin/open",
+                    "POST", "Bearer " + ADMIN));
+            a = connectProbe(USERS[0], server.getPort());
+            b = connectProbe(USERS[1], server.getPort());
+            a.client.send(RoomCommand.createRoom(2));
+            String roomId = a.await(NetworkUpdate.Type.ROOM_STATE).getRoomId();
+            b.client.send(RoomCommand.joinRoom(roomId));
+            b.await(NetworkUpdate.Type.ROOM_STATE);
+            a.client.send(RoomCommand.setReady(true));
+            b.client.send(RoomCommand.setReady(true));
+            if (!store.beginEntered.await(5, TimeUnit.SECONDS)) throw new AssertionError("Begin not in flight");
+            closer = new Thread(server::close, "test-close-during-begin");
+            closer.start();
+            java.lang.reflect.Field field = RenderGameServer.class.getDeclaredField("persistenceExecutor");
+            field.setAccessible(true);
+            ThreadPoolExecutor persistence = (ThreadPoolExecutor) field.get(server);
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!persistence.isShutdown() && System.nanoTime() < until) Thread.sleep(10);
+            if (!persistence.isShutdown()) throw new AssertionError("Close did not start draining persistence");
+            if (store.voidCalls.get() != 0 || !closer.isAlive()) {
+                throw new AssertionError("Close settled before in-flight begin completed");
+            }
+            store.releaseBegin.countDown();
+            closer.join(5000);
+            if (closer.isAlive()) throw new AssertionError("Close did not finish after begin");
+            MatchRecord saved = store.getMatch(store.matchId);
+            if (saved == null || saved.getStatus() != MatchRecord.Status.VOID
+                    || store.voidCalls.get() != 1) {
+                throw new AssertionError("In-flight begin was not voided after persistence drained");
+            }
+        } finally {
+            store.releaseBegin.countDown();
+            if (a != null) a.client.close();
+            if (b != null) b.client.close();
+            if (closer != null) closer.join(5000);
+            server.close();
+        }
+    }
+
+    private static void leaseWorkerCloseDoesNotInterruptItself(TokenVerifier verifier) throws Exception {
+        RenderGameServer server = new RenderGameServer(verifier, new TestStore(), ADMIN, 0);
+        server.start();
+        try {
+            assertEquals(200, request("http://127.0.0.1:" + server.getPort() + "/admin/open",
+                    "POST", "Bearer " + ADMIN));
+            java.lang.reflect.Field field = RenderGameServer.class.getDeclaredField("leaseExecutor");
+            field.setAccessible(true);
+            ScheduledThreadPoolExecutor lease = (ScheduledThreadPoolExecutor) field.get(server);
+            java.lang.reflect.Field admissionField = RenderGameServer.class.getDeclaredField("admission");
+            admissionField.setAccessible(true);
+            ServerAdmission admission = (ServerAdmission) admissionField.get(server);
+            boolean interrupted = lease.submit(() -> {
+                if (admission.applyLease(new RunLease(false, false))) server.close();
+                return Thread.currentThread().isInterrupted();
+            }).get(5, TimeUnit.SECONDS);
+            if (interrupted) throw new AssertionError("Lease worker interrupted itself while closing");
+        } finally { server.close(); }
+    }
+
+    private static void closingDrainsQueuedWinner(TokenVerifier verifier) throws Exception {
+        TestStore store = new TestStore();
+        RenderGameServer server = new RenderGameServer(verifier, store, ADMIN, 0);
+        server.start();
+        Probe a = null, b = null;
+        Thread closer = null;
+        CountDownLatch releaseRoom = new CountDownLatch(1);
+        try {
+            assertEquals(200, request("http://127.0.0.1:" + server.getPort() + "/admin/open",
+                    "POST", "Bearer " + ADMIN));
+            a = connectProbe(USERS[0], server.getPort());
+            b = connectProbe(USERS[1], server.getPort());
+            a.client.send(RoomCommand.createRoom(2));
+            String roomId = a.await(NetworkUpdate.Type.ROOM_STATE).getRoomId();
+            b.client.send(RoomCommand.joinRoom(roomId));
+            b.await(NetworkUpdate.Type.ROOM_STATE);
+            a.client.send(RoomCommand.setReady(true));
+            b.client.send(RoomCommand.setReady(true));
+            a.await(NetworkUpdate.Type.MATCH_STARTED);
+            b.await(NetworkUpdate.Type.MATCH_STARTED);
+            String matchId = store.records.keySet().iterator().next();
+            java.lang.reflect.Field queueField = RenderGameServer.class.getDeclaredField("roomsExecutor");
+            java.lang.reflect.Field roomsField = RenderGameServer.class.getDeclaredField("rooms");
+            queueField.setAccessible(true);
+            roomsField.setAccessible(true);
+            ScheduledThreadPoolExecutor queue = (ScheduledThreadPoolExecutor) queueField.get(server);
+            CountDownLatch roomBlocked = new CountDownLatch(1);
+            queue.execute(() -> {
+                roomBlocked.countDown();
+                try { releaseRoom.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            });
+            if (!roomBlocked.await(5, TimeUnit.SECONDS)) throw new AssertionError("Room queue did not block");
+            Class<?> roomClass = Class.forName(RenderGameServer.class.getName() + "$Room");
+            java.lang.reflect.Field battleField = roomClass.getDeclaredField("battle");
+            java.lang.reflect.Method finish = RenderGameServer.class.getDeclaredMethod("finishIfNeeded", roomClass);
+            battleField.setAccessible(true);
+            finish.setAccessible(true);
+            java.util.concurrent.Future<?> winner = queue.submit(() -> {
+                try {
+                    Object room = ((Map<?, ?>) roomsField.get(server)).get(roomId);
+                    ((BattleManager) battleField.get(room)).forfeit(USERS[0]);
+                    finish.invoke(server, room);
+                } catch (Exception failure) { throw new RuntimeException(failure); }
+            });
+            closer = new Thread(server::close, "test-close-during-room-action");
+            closer.start();
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (server.isAdmissionOpen() && System.nanoTime() < until) Thread.sleep(10);
+            if (server.isAdmissionOpen()) throw new AssertionError("Close did not start room drain");
+            Thread.sleep(100);
+            if (!closer.isAlive() || winner.isCancelled()) {
+                throw new AssertionError("Close cancelled queued room action");
+            }
+            releaseRoom.countDown();
+            winner.get(5, TimeUnit.SECONDS);
+            closer.join(5000);
+            if (closer.isAlive()) throw new AssertionError("Close did not finish after room action");
+            MatchRecord saved = store.getMatch(matchId);
+            if (saved == null || saved.getStatus() != MatchRecord.Status.FINALIZED
+                    || !USERS[1].equals(saved.getWinnerUserId())) {
+                throw new AssertionError("Queued winner was lost during shutdown");
+            }
+        } finally {
+            releaseRoom.countDown();
+            if (a != null) a.client.close();
+            if (b != null) b.client.close();
+            if (closer != null) closer.join(5000);
+            server.close();
+        }
+    }
+
+    private static void closingPreservesQueuedClientForfeit(TokenVerifier verifier) throws Exception {
+        TestStore store = new TestStore();
+        RenderGameServer server = new RenderGameServer(verifier, store, ADMIN, 0);
+        server.start();
+        Probe a = null, b = null;
+        Thread closer = null;
+        CountDownLatch releaseRoom = new CountDownLatch(1);
+        try {
+            assertEquals(200, request("http://127.0.0.1:" + server.getPort() + "/admin/open",
+                    "POST", "Bearer " + ADMIN));
+            a = connectProbe(USERS[0], server.getPort());
+            b = connectProbe(USERS[1], server.getPort());
+            a.client.send(RoomCommand.createRoom(2));
+            String roomId = a.await(NetworkUpdate.Type.ROOM_STATE).getRoomId();
+            b.client.send(RoomCommand.joinRoom(roomId));
+            b.await(NetworkUpdate.Type.ROOM_STATE);
+            a.client.send(RoomCommand.setReady(true));
+            b.client.send(RoomCommand.setReady(true));
+            a.await(NetworkUpdate.Type.MATCH_STARTED);
+            b.await(NetworkUpdate.Type.MATCH_STARTED);
+            String matchId = store.records.keySet().iterator().next();
+
+            java.lang.reflect.Field queueField = RenderGameServer.class.getDeclaredField("roomsExecutor");
+            queueField.setAccessible(true);
+            ScheduledThreadPoolExecutor queue = (ScheduledThreadPoolExecutor) queueField.get(server);
+            CountDownLatch roomBlocked = new CountDownLatch(1);
+            queue.execute(() -> {
+                roomBlocked.countDown();
+                try { releaseRoom.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            });
+            if (!roomBlocked.await(5, TimeUnit.SECONDS)) throw new AssertionError("Room queue did not block");
+            int beforeRequest = queue.getQueue().size();
+            a.client.send(RoomCommand.leaveRoom());
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (queue.getQueue().size() <= beforeRequest && System.nanoTime() < until) Thread.sleep(10);
+            if (queue.getQueue().size() <= beforeRequest) throw new AssertionError("Client leave was not queued");
+
+            java.lang.reflect.Field usersField = RenderGameServer.class.getDeclaredField("users");
+            usersField.setAccessible(true);
+            Object peer = ((Map<?, ?>) usersField.get(server)).get(USERS[0]);
+            java.lang.reflect.Field channelField = peer.getClass().getDeclaredField("channel");
+            channelField.setAccessible(true);
+            Channel channel = (Channel) channelField.get(peer);
+            int withRequest = queue.getQueue().size();
+            closer = new Thread(server::close, "test-close-after-client-request");
+            closer.start();
+            until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (queue.getQueue().size() <= withRequest && System.nanoTime() < until) Thread.sleep(10);
+            if (queue.getQueue().size() <= withRequest) throw new AssertionError("Close barrier was not queued");
+            CountDownLatch ioTurn = new CountDownLatch(1);
+            channel.eventLoop().execute(ioTurn::countDown);
+            if (!ioTurn.await(3, TimeUnit.SECONDS)) throw new AssertionError("Socket event loop did not advance");
+            releaseRoom.countDown();
+            closer.join(5000);
+            if (closer.isAlive()) throw new AssertionError("Close did not drain the queued client request");
+            MatchRecord saved = store.getMatch(matchId);
+            if (saved == null || saved.getStatus() != MatchRecord.Status.FINALIZED
+                    || !USERS[1].equals(saved.getWinnerUserId())) {
+                throw new AssertionError("Accepted client leave was lost during shutdown");
+            }
+        } finally {
+            releaseRoom.countDown();
+            if (a != null) a.client.close();
+            if (b != null) b.client.close();
+            if (closer != null) closer.join(5000);
+            server.close();
+        }
     }
 
     private static void leaseRestartAndFencing(TokenVerifier verifier) throws Exception {
@@ -708,13 +942,16 @@ public final class RenderGameServerTest {
                     .getDeclaredField("participants");
             partsField.setAccessible(true);
             Object participant = ((Map<?, ?>) partsField.get(battle)).get(USERS[0]);
-            java.lang.reflect.Field itemsField = participant.getClass().getDeclaredField("items");
-            java.lang.reflect.Field chargesField = participant.getClass().getDeclaredField("itemCharges");
+            java.lang.reflect.Field inventoryField = participant.getClass().getDeclaredField("inventory");
+            inventoryField.setAccessible(true);
+            Object inventory = inventoryField.get(participant);
+            java.lang.reflect.Field itemsField = inventory.getClass().getDeclaredField("items");
+            java.lang.reflect.Field chargesField = inventory.getClass().getDeclaredField("charges");
             itemsField.setAccessible(true);
             chargesField.setAccessible(true);
             synchronized (battle) {
-                ((java.util.List<String>) itemsField.get(participant)).add("time_warp");
-                ((java.util.List<Integer>) chargesField.get(participant)).add(1);
+                ((java.util.List<String>) itemsField.get(inventory)).add("time_warp");
+                ((java.util.List<Integer>) chargesField.get(inventory)).add(1);
             }
 
             long requestId = a.client.send(new kr.ac.jbnu.se.tetris.core.PlayerIntent(
@@ -874,13 +1111,16 @@ public final class RenderGameServerTest {
                 .getDeclaredField("participants");
         partsField.setAccessible(true);
         Object participant = ((Map<?, ?>) partsField.get(battle)).get(userId);
-        java.lang.reflect.Field itemsField = participant.getClass().getDeclaredField("items");
-        java.lang.reflect.Field chargesField = participant.getClass().getDeclaredField("itemCharges");
+        java.lang.reflect.Field inventoryField = participant.getClass().getDeclaredField("inventory");
+        inventoryField.setAccessible(true);
+        Object inventory = inventoryField.get(participant);
+        java.lang.reflect.Field itemsField = inventory.getClass().getDeclaredField("items");
+        java.lang.reflect.Field chargesField = inventory.getClass().getDeclaredField("charges");
         itemsField.setAccessible(true);
         chargesField.setAccessible(true);
         synchronized (battle) {
-            ((java.util.List<String>) itemsField.get(participant)).add(itemId);
-            ((java.util.List<Integer>) chargesField.get(participant)).add(1);
+            ((java.util.List<String>) itemsField.get(inventory)).add(itemId);
+            ((java.util.List<Integer>) chargesField.get(inventory)).add(1);
         }
     }
 
@@ -1121,7 +1361,7 @@ public final class RenderGameServerTest {
         private final ArrayBlockingQueue<NetworkUpdate> updates = new ArrayBlockingQueue<NetworkUpdate>(512);
         private Probe(String user) {
             this.user = user;
-            client.subscribe(update -> updates.offer(update));
+            client.subscribe(updates::offer);
         }
         private NetworkUpdate await(NetworkUpdate.Type type) throws Exception { return await(type, null); }
         private NetworkUpdate.Type awaitConnectionOutcome() throws Exception {
@@ -1213,17 +1453,17 @@ public final class RenderGameServerTest {
             if (first.equals(second)) throw new IOException("self match");
             MatchRecord existing = records.get(matchId);
             if (existing != null) return existing;
-            for (MatchRecord record : records.values()) {
-                if (record.getStatus() == MatchRecord.Status.RUNNING
-                        && (first.equals(record.getFirstUserId()) || second.equals(record.getFirstUserId())
-                        || first.equals(record.getSecondUserId()) || second.equals(record.getSecondUserId()))) {
+            for (MatchRecord matchRecord : records.values()) {
+                if (matchRecord.getStatus() == MatchRecord.Status.RUNNING
+                        && (first.equals(matchRecord.getFirstUserId()) || second.equals(matchRecord.getFirstUserId())
+                        || first.equals(matchRecord.getSecondUserId()) || second.equals(matchRecord.getSecondUserId()))) {
                     throw new IOException("active match");
                 }
             }
-            MatchRecord record = new MatchRecord(matchId, runId, first, second,
+            MatchRecord matchRecord = new MatchRecord(matchId, runId, first, second,
                     MatchRecord.Status.RUNNING, null, null, null, null, null, null);
-            records.put(matchId, record);
-            return record;
+            records.put(matchId, matchRecord);
+            return matchRecord;
         }
         @Override public synchronized MatchRecord finishMatch(String matchId, String runId,
                 String winner, String reason) throws IOException {
@@ -1252,6 +1492,31 @@ public final class RenderGameServerTest {
             return records.get(matchId);
         }
         @Override public int voidStoppedRun(String currentRunId, String stoppedRunId) { return 0; }
+    }
+
+    private static final class BlockingBeginStore extends TestStore {
+        private final CountDownLatch beginEntered = new CountDownLatch(1);
+        private final CountDownLatch releaseBegin = new CountDownLatch(1);
+        private final AtomicInteger voidCalls = new AtomicInteger();
+        private volatile String matchId;
+
+        @Override public MatchRecord beginMatch(String id, String runId, String rulesVersion,
+                String first, String second) throws IOException {
+            matchId = id;
+            beginEntered.countDown();
+            try {
+                if (!releaseBegin.await(5, TimeUnit.SECONDS)) throw new IOException("Begin timed out");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Begin interrupted", interrupted);
+            }
+            return super.beginMatch(id, runId, rulesVersion, first, second);
+        }
+
+        @Override public MatchRecord voidMatch(String id, String runId, String reason) throws IOException {
+            voidCalls.incrementAndGet();
+            return super.voidMatch(id, runId, reason);
+        }
     }
 
     private static final class FlakyStore extends TestStore {

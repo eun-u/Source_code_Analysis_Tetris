@@ -15,31 +15,25 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionListener;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 import kr.ac.jbnu.se.tetris.audio.AudioService;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 import kr.ac.jbnu.se.tetris.battle.ParticipantState;
-import kr.ac.jbnu.se.tetris.core.BoardState;
-import kr.ac.jbnu.se.tetris.core.GameEvent;
 import kr.ac.jbnu.se.tetris.core.GameState;
 import kr.ac.jbnu.se.tetris.core.PieceType;
-import kr.ac.jbnu.se.tetris.item.ItemSpec;
 import kr.ac.jbnu.se.tetris.story.MonsterTier;
 import kr.ac.jbnu.se.tetris.ui.seongeun.Board;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.CartoonBattleTopHud;
@@ -54,15 +48,16 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelButton;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.PixelMeter;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.StoryBattleFrame;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
-import kr.ac.jbnu.se.tetris.ui.seongeun.components.CampusArt;
 import kr.ac.jbnu.se.tetris.ui.seongeun.model.PlayerData;
 
 /**
  * PvE와 PvP 모두 캠퍼스 풍경 위에서 캐릭터, 보드, HUD가 서로 가리지 않도록 배치한다.
  */
 public class BattlePanel extends JPanel implements Scrollable {
-    private static final Color BG = UniversityPixelTheme.BG, TEXT = UniversityPixelTheme.TEXT;
-    private static final int GAP = 8, METER = 12;
+    private static final Color BG = UniversityPixelTheme.BG;
+    private static final Color TEXT = UniversityPixelTheme.TEXT;
+    private static final int METER = 12;
+    private static final String CHAPTER_UNIVERSITY = "university";
     private static final String SPEAKER_PLAYER = "PLAYER";
     private static final String SPEAKER_MONSTER = "MONSTER";
     private static final String FEVER_TEXT = "FEVER";
@@ -75,7 +70,8 @@ public class BattlePanel extends JPanel implements Scrollable {
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {
-                    int w = getWidth(), h = getHeight();
+                    int w = getWidth();
+                    int h = getHeight();
                     if (w < 10 || h < 10) return;
                     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
@@ -127,15 +123,16 @@ public class BattlePanel extends JPanel implements Scrollable {
 
     // Keep story feedback above FEVER; PvP feedback uses the gap below the top bar.
     private void layoutStatusBanner() {
-        int width = getWidth(), height = getHeight();
+        int width = getWidth();
+        int height = getHeight();
         if (width <= 0 || height <= 0) return;
         int margin = pveMargin(width, height);
-        int side = margin + 12, bottom = margin + 23;
+        int side = margin + 12;
         String message = status.getText() == null ? "" : status.getText();
         int available = Math.max(0, width - side * 2 - 8);
         int desired = status.getFontMetrics(status.getFont()).stringWidth(message) + 53;
         int bannerX = side + 4;
-        int bannerY = height - bottom + 7;
+        int bannerY;
         if (online) {
             bannerY = topBar.getY() + topBar.getHeight() + 8;
             available = Math.min(available, Math.max(180, width / 3));
@@ -161,14 +158,18 @@ public class BattlePanel extends JPanel implements Scrollable {
     // Short-lived combat facts are separate from character speech and never enter its queue.
     private final BattleLog battleLog = new BattleLog();
     private final OreFlightLayer oreFlights = new OreFlightLayer();
-    private final JLabel playerName = label(SPEAKER_PLAYER), enemyName = label(SPEAKER_MONSTER);
-    private final JLabel playerStatus = label("LINES 0"), enemyStatus = label("LINES 0");
-    private final JLabel hold = label("HOLD"), next = label("NEXT");
+    private final JLabel playerName = label(SPEAKER_PLAYER);
+    private final JLabel enemyName = label(SPEAKER_MONSTER);
+    private final JLabel playerStatus = label("LINES 0");
+    private final JLabel enemyStatus = label("LINES 0");
+    private final JLabel hold = label("HOLD");
+    private final JLabel next = label("NEXT");
     private final MiniPiecePreview holdPreview = new MiniPiecePreview("HOLD");
     private final MiniPiecePreview[] nextPreviews = {
         new MiniPiecePreview("1"), new MiniPiecePreview("2"), new MiniPiecePreview("3")
     };
-    private final JLabel gauge = label("FEVER 0%"), pending = label("가비지 0");
+    private final JLabel gauge = label("FEVER 0%");
+    private final JLabel pending = label("가비지 0");
     private final JLabel warp = label(" ");
     private final JLabel stats = label("<html>LINES 0<br>COMBO 0</html>");
     private final JLabel status = createBattleStatusBanner();
@@ -178,8 +179,7 @@ public class BattlePanel extends JPanel implements Scrollable {
     private final Board playerBoard = new Board(playerStatus, true);
     private final Board enemyBoard = new Board(enemyStatus, false);
     private final GarbageMeter garbage = new GarbageMeter();
-    private final JButton[] slots = new JButton[4];
-    private final boolean[] automaticSlots = new boolean[4];
+    private final transient BattleItemSlots itemSlots = new BattleItemSlots(this::setFeedback);
     private final JButton resultTestButton = button("전투 정보");
     private final JButton backButton = CartoonBattleTopHud.quitButton(QUIT_BATTLE_TEXT);
     private final PixelMeter feverBar = new PixelMeter(100, UniversityPixelTheme.GOLD);
@@ -204,25 +204,20 @@ public class BattlePanel extends JPanel implements Scrollable {
     private final JLabel pveFeverLabel = whiteFeverLabel(FEVER_TEXT);
     private final JLabel pveFeverPercent = whiteFeverLabel("0%");
     private final PixelMeter pveFeverBar = new PixelMeter(100, UniversityPixelTheme.GOLD);
-    private final JButton[] pveSlots = new JButton[4];
     private final JPanel enemyColumn = new JPanel(null);
-    private transient IntConsumer itemAction;
+    private final transient BattleEffects effects = new BattleEffects(arena, playerBoard, enemyBoard,
+            battleLog, this::setFeedback, this::showOreFlight, this::enemyLabel);
     private long feedbackUntil;
-    private transient AudioService audio;
-    private long lastEventId;
-    private transient ParticipantState previousLocal;
-    private transient ParticipantState previousEnemy;
     private boolean online;
-    private String chapter = "university";
-    private kr.ac.jbnu.se.tetris.app.BackgroundSkin backgroundSkin =
-            kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT;
+    private String chapter = CHAPTER_UNIVERSITY;
+    private kr.ac.jbnu.se.tetris.character.BackgroundSkin backgroundSkin =
+            kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT;
 
-    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.app.BackgroundSkin skin) {
-        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.app.BackgroundSkin.DEFAULT : skin;
+    public void setBackgroundSkin(kr.ac.jbnu.se.tetris.character.BackgroundSkin skin) {
+        backgroundSkin = skin == null ? kr.ac.jbnu.se.tetris.character.BackgroundSkin.DEFAULT : skin;
         arena.setBackgroundSkin(backgroundSkin);
         repaint();
     }
-    private int feedbackGeneration;
 
     public BattlePanel() {
         // Preserve original FIFO/read duration and feed the current speaker to the arena.
@@ -339,20 +334,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         pveFeverPanel.add(pveFeverBar);
         pveFeverPanel.add(pveFeverPercent);
         pveFooter.add(pveFeverPanel);
-        for (int i = 0; i < pveSlots.length; i++) {
-            final int index = i;
-            JButton slot = PveItemButtons.create();
-            slot.putClientProperty("hudHotkey", i + 1);
-            slot.setFont(UniversityPixelTheme.font(12, Font.BOLD));
-            slot.setFocusable(false);
-            slot.addActionListener(event -> {
-                if (automaticSlots[index]) setFeedback("자동 사용 아이템 · 조건이 맞으면 발동합니다.");
-                else if (itemAction != null) itemAction.accept(index);
-            });
-            slot.setEnabled(false);
-            pveSlots[i] = slot;
-            pveFooter.add(slot);
-        }
+        for (int i = 0; i < itemSlots.size(); i++) pveFooter.add(itemSlots.story(i));
     }
 
     private void buildLeftColumn() {
@@ -367,19 +349,8 @@ public class BattlePanel extends JPanel implements Scrollable {
         keyHint.setAlignmentX(Component.LEFT_ALIGNMENT);
         leftColumn.add(keyHint);
         leftColumn.add(Box.createVerticalStrut(4));
-        for (int i = 0; i < slots.length; i++) {
-            final int index = i;
-            slots[i] = button((i + 1) + "  빈 슬롯");
-            slots[i].setFont(UniversityPixelTheme.font(12, Font.BOLD));
-            slots[i].setAlignmentX(Component.LEFT_ALIGNMENT);
-            slots[i].setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-            slots[i].setPreferredSize(new Dimension(100, 38));
-            slots[i].addActionListener(event -> {
-                if (automaticSlots[index]) setFeedback("자동 사용 아이템 · 조건이 맞으면 발동합니다.");
-                else if (itemAction != null) itemAction.accept(index);
-            });
-            slots[i].setEnabled(false);
-            leftColumn.add(slots[i]);
+        for (int i = 0; i < itemSlots.size(); i++) {
+            leftColumn.add(itemSlots.normal(i));
             leftColumn.add(Box.createVerticalStrut(4));
         }
         leftColumn.add(Box.createVerticalGlue());
@@ -485,7 +456,7 @@ public class BattlePanel extends JPanel implements Scrollable {
     }
 
     private void paintOnlineShell(Graphics2D g) {
-        BufferedImage backdrop = BattleFacade.pveBackdrop(null, "university");
+        BufferedImage backdrop = BattleFacade.pveBackdrop(null, CHAPTER_UNIVERSITY);
         if (backdrop != null) BattleFacade.paintBackdropCover(g, backdrop, getWidth(), getHeight());
         else {
             g.setColor(new Color(0xA1CBE9));
@@ -500,11 +471,13 @@ public class BattlePanel extends JPanel implements Scrollable {
 
     /** Both modes keep the active board cells separate from their decorative frames. */
     @Override public void doLayout() {
-        int width = getWidth(), height = getHeight();
+        int width = getWidth();
+        int height = getHeight();
         if (width <= 0 || height <= 0) return;
         oreFlights.setBounds(0, 0, width, height);
         int margin = pveMargin(width, height);
-        int side = margin + 12, top = margin + 68;
+        int side = margin + 12;
+        int top = margin + 68;
         int bottom = online ? margin + 23 : Math.max(35, margin / 2 + 19);
         int headerHeight = clamp(Math.round(height * .073f), 54, 74);
         int illustratedHeaderHeight = online ? clamp(Math.round(height * .082f), 64, 104) : headerHeight;
@@ -532,8 +505,10 @@ public class BattlePanel extends JPanel implements Scrollable {
         int cell = Math.max(9, Math.min(31, Math.min((boardAreaHeight - 10) / 22,
                 Math.max(9, (interiorWidth - 345) / 18))));
         int enemyCell = Math.max(8, Math.round(cell * 0.78f));
-        int boardWidth = cell * 10 + 2, boardHeight = cell * 22 + 2;
-        int enemyWidth = enemyCell * 10 + 2, enemyHeight = enemyCell * 22 + 2;
+        int boardWidth = cell * 10 + 2;
+        int boardHeight = cell * 22 + 2;
+        int enemyWidth = enemyCell * 10 + 2;
+        int enemyHeight = enemyCell * 22 + 2;
         int hudWidth = clamp(Math.round(width * 0.082f), 73, 105);
         int enemyX = side + interiorWidth - Math.max(87, Math.round(interiorWidth * 0.16f)) - enemyWidth;
         int boardX = side + Math.max(128, Math.round(interiorWidth * 0.23f));
@@ -567,8 +542,8 @@ public class BattlePanel extends JPanel implements Scrollable {
                 Math.max(130, itemStartX - 18));
         pveFooter.setBounds(side, footerTop, interiorWidth, footerHeight);
         pveFeverPanel.setBounds(0, 4, feverWidth, footerHeight - 7);
-        for (int i = 0; i < pveSlots.length; i++) {
-            pveSlots[i].setBounds(itemStartX + i * (itemSize + itemGap),
+        for (int i = 0; i < itemSlots.size(); i++) {
+            itemSlots.story(i).setBounds(itemStartX + i * (itemSize + itemGap),
                     footerHeight - itemSize - 2, itemSize, itemSize);
         }
         int feverLabelY = clamp((footerHeight - 7 - 64) / 2, 7, 32);
@@ -607,8 +582,10 @@ public class BattlePanel extends JPanel implements Scrollable {
         int usableHeight = Math.max(220, footerY - top - 18);
         int cell = Math.max(9, Math.min(40, Math.min(usableHeight / 22, Math.round(width * .021f))));
         int enemyCell = Math.max(8, Math.round(cell * .85f));
-        int boardWidth = cell * 10 + 2, boardHeight = cell * 22 + 2;
-        int enemyWidth = enemyCell * 10 + 2, enemyHeight = enemyCell * 22 + 2;
+        int boardWidth = cell * 10 + 2;
+        int boardHeight = cell * 22 + 2;
+        int enemyWidth = enemyCell * 10 + 2;
+        int enemyHeight = enemyCell * 22 + 2;
         int boardX = Math.round(width * .255f);
         int boardY = top + Math.max(0, (usableHeight - boardHeight) / 2);
         int enemyX = Math.round(width * .635f);
@@ -635,14 +612,14 @@ public class BattlePanel extends JPanel implements Scrollable {
 
         int itemGap = clamp(Math.round(width * .008f), 7, 12);
         int itemSize = Math.min(clamp(Math.round(width * .085f), 55, 115), footerHeight - 7);
-        int groupWidth = itemSize * pveSlots.length + itemGap * (pveSlots.length - 1);
+        int groupWidth = itemSize * itemSlots.size() + itemGap * (itemSlots.size() - 1);
         int footerWidth = Math.max(1, width - side * 2);
         pveFooter.setBounds(side, footerY, footerWidth, footerHeight);
         int itemStartX = footerWidth - groupWidth;
         int feverWidth = Math.min(Math.round(footerWidth * .43f), itemStartX - 16);
         pveFeverPanel.setBounds(0, 2, Math.max(150, feverWidth), footerHeight - 5);
-        for (int i = 0; i < pveSlots.length; i++) {
-            pveSlots[i].setBounds(itemStartX + i * (itemSize + itemGap),
+        for (int i = 0; i < itemSlots.size(); i++) {
+            itemSlots.story(i).setBounds(itemStartX + i * (itemSize + itemGap),
                     footerHeight - itemSize - 2, itemSize, itemSize);
         }
         int labelY = clamp((footerHeight - 65) / 2, 6, 28);
@@ -681,13 +658,13 @@ public class BattlePanel extends JPanel implements Scrollable {
     public void setPlayers(PlayerData player, PlayerData enemy) {
         playerName.setText(player.getNickname());
         enemyName.setText(enemy.getNickname());
-        feedbackGeneration++;
+        effects.invalidatePendingEffects();
         arena.resetForEncounter();
         battleLog.clear();
     }
     public void startBattle() { playerBoard.start(); }
     public void setResultAction(ActionListener listener) { resultTestButton.addActionListener(listener); }
-    public void setItemAction(IntConsumer action) { itemAction = action; }
+    public void setItemAction(IntConsumer action) { itemSlots.setAction(action); }
     public void setBackAction(ActionListener action) { backButton.addActionListener(action); }
     public void setMode(boolean online) {
         if (this.online == online) return;
@@ -702,7 +679,7 @@ public class BattlePanel extends JPanel implements Scrollable {
             backButton.setToolTipText("진행 중인 온라인 대전을 기권하고 로비로 돌아갑니다.");
             UniversityPixelTheme.setChip(levelChip, "ONLINE", UniversityPixelTheme.MINT);
             title.setText("1:1 PvP 대전");
-            arena.setChapter("university");
+            arena.setChapter(CHAPTER_UNIVERSITY);
         } else {
             ((PixelButton) backButton).primary();
             backButton.setText(QUIT_BATTLE_TEXT);
@@ -712,7 +689,7 @@ public class BattlePanel extends JPanel implements Scrollable {
         revalidate();
         repaint();
     }
-    public void setAudio(AudioService service) { audio = service; }
+    public void setAudio(AudioService service) { effects.setAudio(service); }
     public void setEncounter(String chapter, int level, MonsterTier pattern, String art) {
         online = false;
         playerBoard.setLineClearCalloutEnabled(false);
@@ -722,8 +699,12 @@ public class BattlePanel extends JPanel implements Scrollable {
         backButton.setToolTipText(QUIT_BATTLE_TOOLTIP);
         UniversityPixelTheme.setChip(levelChip, "LV " + level,
                 pattern == MonsterTier.BOSS ? UniversityPixelTheme.CORAL : UniversityPixelTheme.GOLD);
-        String course = "graduation".equals(chapter) ? "졸업 과정" : "employment".equals(chapter) ? "취업 과정" : "대학교 과정";
-        String tier = pattern == MonsterTier.BOSS ? "BOSS BATTLE" : pattern == MonsterTier.ELITE ? "ELITE" : "BATTLE";
+        String course = "대학교 과정";
+        if ("graduation".equals(chapter)) course = "졸업 과정";
+        else if ("employment".equals(chapter)) course = "취업 과정";
+        String tier = "BATTLE";
+        if (pattern == MonsterTier.BOSS) tier = "BOSS BATTLE";
+        else if (pattern == MonsterTier.ELITE) tier = "ELITE";
         title.setText(course + "  ·  " + tier);
         arena.setChapter(chapter); arena.setMonsterPattern(pattern); arena.setMonsterArt(art); arena.setOnline(false);
         battleLog.clear();
@@ -734,112 +715,17 @@ public class BattlePanel extends JPanel implements Scrollable {
         dialogue.clear();
         arena.clearDialogue();
         battleLog.clear();
-        feedbackGeneration++;
-        previousLocal = previousEnemy = null; lastEventId = 0; feedbackUntil = 0;
+        effects.reset();
+        feedbackUntil = 0;
         playerBoard.resetEffects(); enemyBoard.resetEffects();
         oreFlights.reset();
         arena.resetForEncounter();
         garbage.setPending(0, 0);
     }
     public void finish(boolean won) { arena.showEffect(won ? PixelArena.Effect.VICTORY : PixelArena.Effect.DEFEAT, 0); }
-    private void sound(AudioService.Event event) { if (audio != null) audio.play(event); }
-    private void soundAtImpact(AudioService.Event event) {
-        if (audio == null) return;
-        final int generation = feedbackGeneration;
-        Timer timer = new Timer(PixelArena.IMPACT_MS, action -> {
-            if (generation == feedbackGeneration) sound(event);
-        });
-        timer.setRepeats(false);
-        timer.start();
-    }
-    private void showHitAtImpact(Board target) {
-        final int generation = feedbackGeneration;
-        Timer timer = new Timer(PixelArena.IMPACT_MS, action -> {
-            if (generation == feedbackGeneration) target.showHit();
-        });
-        timer.setRepeats(false);
-        timer.start();
-    }
+
     public void applyEvents(List<BattleEvent> events, String localId) {
-        if (events == null || events.isEmpty()) return;
-        // Reject repeated wire events before updating either visuals or combat notices.
-        List<BattleEvent> accepted = new ArrayList<BattleEvent>();
-        for (BattleEvent event : events) {
-            if (event.getEventId() <= lastEventId) continue;
-            lastEventId = event.getEventId();
-            if (!online) accepted.add(event);
-            applyEvent(event, localId);
-        }
-        // Render completed notices only once all related events in this engine update are known.
-        if (!online) recordBattleNotices(accepted, localId);
-    }
-
-    /** 이벤트 종류별 연출·효과음·피드백 처리 메서드를 호출한다. */
-    private void applyEvent(BattleEvent event, String localId) {
-        boolean local = localId != null && localId.equals(event.getActorId());
-        Board board = local ? playerBoard : enemyBoard;
-        if (event.getType() == BattleEvent.Type.DAMAGE) {
-            showDamageEvent(event, local);
-        } else if (event.getType() == BattleEvent.Type.GARBAGE_RECEIVED) {
-            board.showGarbage(event.getAmount());
-        } else if (event.getType() == BattleEvent.Type.ITEM_ACQUIRED) {
-            showItemAcquired(event, local);
-        } else if (event.getType() == BattleEvent.Type.ITEM_USED) {
-            showItemUsed(event, localId);
-        } else if (event.getType() == BattleEvent.Type.ITEM_REMOVED) {
-            if (localId != null && localId.equals(event.getTargetId())) setFeedback("아이템이 무효화됨 · " + ItemLabels.name(event.getReason()));
-        } else if (event.getType() == BattleEvent.Type.CORE_EVENT && event.getCoreEvent() != null) {
-            showCoreEvent(event.getCoreEvent(), board, local);
-        }
-    }
-
-    private void showDamageEvent(BattleEvent event, boolean local) {
-        if (local) { playerBoard.showAttack(); showHitAtImpact(enemyBoard); }
-        else { enemyBoard.showAttack(); showHitAtImpact(playerBoard); }
-        arena.showEffect(local ? PixelArena.Effect.ATTACK : PixelArena.Effect.MONSTER_ATTACK,
-                event.getAmount(), local);
-        soundAtImpact(local ? AudioService.Event.ATTACK : AudioService.Event.HIT);
-        setFeedback((local ? "공격 적중  " : "피격  ") + event.getAmount() + " DAMAGE");
-    }
-
-    private void showItemAcquired(BattleEvent event, boolean local) {
-        boolean mined = local && showOreFlight(event);
-        if (!mined) arena.showEffect(PixelArena.Effect.ITEM_ACQUIRE, event.getAmount(), !local);
-        if (local) {
-            sound(AudioService.Event.ITEM_ACQUIRE);
-            setFeedback((mined ? "광석 채굴 · " : "아이템 획득 · ") + ItemLabels.name(event.getReason()));
-        }
-    }
-
-    private void showItemUsed(BattleEvent event, String localId) {
-        boolean local = localId != null && localId.equals(event.getActorId());
-        boolean targetMonster = localId != null && !localId.equals(event.getTargetId());
-        arena.showItemEffect(event.getReason(), targetMonster); sound(AudioService.Event.ITEM_USE);
-        if (local) setFeedback("아이템 사용 · " + ItemLabels.name(event.getReason()));
-    }
-
-    private void showCoreEvent(GameEvent core, Board board, boolean local) {
-        if (core.getType() == GameEvent.Type.PIECE_PLACED) {
-            board.showPlacement(core.getPiece(), core.getX(), core.getY());
-            arena.showPlacement(!local);
-            if (local) sound(AudioService.Event.DROP);
-        } else if (core.getType() == GameEvent.Type.LINE_CLEAR) {
-            board.showLineClear(core.getLineCount(), core.getCombo(), core.isPerfectClear());
-            arena.showClear(core.getLineCount(), core.getCombo(), core.isPerfectClear(), !local);
-            if (local) sound(AudioService.Event.LINE_CLEAR);
-        } else if (local && core.getType() == GameEvent.Type.PIECE_ROTATED) {
-            sound(AudioService.Event.ROTATE);
-        }
-    }
-
-    /**
-     * Formats one batch of accepted engine events. Linked LINE_CLEAR events share a core ID;
-     * standalone damage/garbage and item consequences are paired in event order.
-     */
-    private void recordBattleNotices(List<BattleEvent> events, String localId) {
-        BattleNoticeBuilder builder = new BattleNoticeBuilder(enemyLabel());
-        for (BattleEvent event : events) builder.add(event, localId);
-        for (BattleNoticeBuilder.BattleNotice notice : builder.notices()) battleLog.push(notice.side(), notice.text());
+        effects.applyEvents(events, localId, online);
     }
 
     private String enemyLabel() {
@@ -849,12 +735,13 @@ public class BattlePanel extends JPanel implements Scrollable {
     }
 
     private boolean showOreFlight(BattleEvent event) {
-        int x = event.getItemSourceX(), y = event.getItemSourceY();
+        int x = event.getItemSourceX();
+        int y = event.getItemSourceY();
         int index = event.getItemSlotIndex();
-        if (x < 0 || x >= 10 || y < 0 || y >= 22 || index < 0 || index >= slots.length
-                || playerBoard.getWidth() <= 0 || pveSlots[index].getWidth() <= 0) return false;
+        if (x < 0 || x >= 10 || y < 0 || y >= 22 || index < 0 || index >= itemSlots.size()
+                || playerBoard.getWidth() <= 0 || itemSlots.story(index).getWidth() <= 0) return false;
         Point from = SwingUtilities.convertPoint(playerBoard, playerBoard.cellCenter(x, y), this);
-        JButton targetSlot = pveSlots[index];
+        JButton targetSlot = itemSlots.story(index);
         Point to = SwingUtilities.convertPoint(targetSlot,
                 new Point(targetSlot.getWidth() / 2, targetSlot.getHeight() / 2), this);
         oreFlights.launch(from, to, targetSlot.getWidth(), targetSlot.getHeight());
@@ -898,14 +785,13 @@ public class BattlePanel extends JPanel implements Scrollable {
         if (local == null) return;
         ParticipantState enemy = findEnemy(state, localId);
         if (enemy == null) return;
-        playStateChangeEffects(local, enemy);
-        previousLocal = local; previousEnemy = enemy;
+        effects.update(local, enemy, online);
         updateBoardsAndHeader(local, enemy);
         GameState game = local.getGameState();
-        updateStatsAndPreviews(game);
+        updateStatsAndPreviews(game, local.getPendingGarbageLines());
         updateFeverDisplay(local);
         updateWarpAndGarbage(local);
-        updateItemSlots(state, local);
+        itemSlots.update(state, local);
         updateClockAndBanner(state);
     }
 
@@ -913,19 +799,6 @@ public class BattlePanel extends JPanel implements Scrollable {
         for (ParticipantState participant : state.getParticipants().values())
             if (!localId.equals(participant.getId())) return participant;
         return null;
-    }
-
-    /** 이전 상태와 비교해 회복·온라인 효과·피버 시작 연출을 재생한다. */
-    private void playStateChangeEffects(ParticipantState local, ParticipantState enemy) {
-        if (previousLocal != null && local.getHp() > previousLocal.getHp()) sound(AudioService.Event.HEAL);
-        if (previousEnemy != null && enemy.getHp() > previousEnemy.getHp()) sound(AudioService.Event.HEAL);
-        if (online) {
-            onlineEffects(previousLocal, local, playerBoard, false);
-            onlineEffects(previousEnemy, enemy, enemyBoard, true);
-        }
-        if (previousLocal != null && !previousLocal.isFeverActive() && local.isFeverActive()) {
-            arena.showEffect(PixelArena.Effect.FEVER, 0); sound(AudioService.Event.FEVER);
-        }
     }
 
     private void updateBoardsAndHeader(ParticipantState local, ParticipantState enemy) {
@@ -941,10 +814,10 @@ public class BattlePanel extends JPanel implements Scrollable {
         arena.setFever(local.isFeverActive());
     }
 
-    private void updateStatsAndPreviews(GameState game) {
+    private void updateStatsAndPreviews(GameState game, int pendingGarbage) {
         stats.setText("<html>LINES " + game.getLinesCleared() + "<br>COMBO " + Math.max(0, game.getCombo()) + "</html>");
         onlineGuideBar.setStats(game.getLinesCleared(), Math.max(0, game.getCombo()),
-                previousLocal == null ? 0 : previousLocal.getPendingGarbageLines());
+                pendingGarbage);
         holdPreview.setPiece(game.getHoldPiece(), game.getHoldItemId() != null,
                 game.getHoldOreCellIndex());
         pveHoldPreview.setPiece(game.getHoldPiece(), game.getHoldItemId() != null,
@@ -960,14 +833,23 @@ public class BattlePanel extends JPanel implements Scrollable {
     }
 
     private void updateFeverDisplay(ParticipantState local) {
-        gauge.setText(local.isFeverActive() ? String.format("FEVER %.1fs", local.getFeverRemainingMillis() / 1000.0)
-                : "FEVER " + local.getFever() + "%");
-        feverBar.setValue(local.isFeverActive() ? 100 : local.getFever());
-        feverBar.setFill(local.isFeverActive() ? UniversityPixelTheme.MINT : UniversityPixelTheme.GOLD);
+        int value = local.getFever();
+        String text = "FEVER " + value + "%";
+        Color fill = UniversityPixelTheme.GOLD;
+        Color pveFill = new Color(0x93EB70);
+        if (local.isFeverActive()) {
+            value = 100;
+            text = String.format("FEVER %.1fs", local.getFeverRemainingMillis() / 1000.0);
+            fill = UniversityPixelTheme.MINT;
+            pveFill = new Color(0xA0F777);
+        }
+        gauge.setText(text);
+        feverBar.setValue(value);
+        feverBar.setFill(fill);
         pveFeverLabel.setText(FEVER_TEXT);
-        pveFeverPercent.setText(local.isFeverActive() ? "100%" : local.getFever() + "%");
-        pveFeverBar.setValue(local.isFeverActive() ? 100 : local.getFever());
-        pveFeverBar.setFill(local.isFeverActive() ? new Color(0xA0F777) : new Color(0x93EB70));
+        pveFeverPercent.setText(value + "%");
+        pveFeverBar.setValue(value);
+        pveFeverBar.setFill(pveFill);
     }
 
     private void updateWarpAndGarbage(ParticipantState local) {
@@ -980,88 +862,14 @@ public class BattlePanel extends JPanel implements Scrollable {
         pending.setForeground(incoming == 0 ? UniversityPixelTheme.TEXT_SUB : UniversityPixelTheme.CORAL);
     }
 
-    private void updateItemSlots(BattleState state, ParticipantState local) {
-        for (int i = 0; i < slots.length; i++) updateItemSlot(i, state, local);
-    }
-
-    private void updateItemSlot(int i, BattleState state, ParticipantState local) {
-        List<String> items = local.getItems();
-        List<Integer> charges = local.getItemCharges();
-        boolean locked = i >= local.getItemSlots();
-        boolean available = !locked && i < items.size() && items.get(i) != null;
-        String item = available ? items.get(i) : null;
-        int count = available && i < charges.size() ? charges.get(i) : 1;
-        boolean automatic = ItemSpec.isAutomatic(item);
-        boolean waitingForEarlierSlot = item != null && items.indexOf(item) != i;
-        slots[i].setText(slotText(i, locked, item, count));
-        automaticSlots[i] = automatic;
-        slots[i].setBackground(available ? automatic ? UniversityPixelTheme.MINT
-                : UniversityPixelTheme.GOLD : UniversityPixelTheme.PANEL_LIGHT);
-        slots[i].setToolTipText(slotTooltip(i, locked, item, count, automatic, waitingForEarlierSlot));
-        slots[i].setEnabled(item != null
-                && !waitingForEarlierSlot
-                && state.getStatus() == BattleState.Status.RUNNING);
-        // 실제 보유 아이템 ID를 기준으로 PNG를 연결한다. 빈 슬롯/잠금에는 아이콘 없음.
-        ImageIcon icon = item == null ? null : PveItemButtons.icon(item);
-        pveSlots[i].setIcon(icon);
-        pveSlots[i].setDisabledIcon(icon);
-        pveSlots[i].putClientProperty("hudCharges", item == null ? 0 : Math.max(0, count));
-        pveSlots[i].setText("");
-        pveSlots[i].setToolTipText(slots[i].getToolTipText());
-        pveSlots[i].setEnabled(slots[i].isEnabled());
-    }
-
-    private static String slotText(int index, boolean locked, String item, int count) {
-        if (locked) return (index + 1) + " 잠김";
-        if (item == null) return (index + 1) + " 빈 슬롯";
-        return (index + 1) + " " + ItemSpec.categoryOf(item) + " " + ItemLabels.shortName(item)
-                + (count > 1 ? "×" + count : "");
-    }
-
-    private static String slotTooltip(int index, boolean locked, String item, int count,
-                                      boolean automatic, boolean waitingForEarlierSlot) {
-        if (locked) return "유틸형 캐릭터가 4번 슬롯을 사용할 수 있습니다.";
-        if (item == null) return "비어 있는 슬롯";
-        String usage;
-        if (automatic) usage = "조건이 맞으면 자동 사용";
-        else if (waitingForEarlierSlot) usage = "같은 아이템의 앞 슬롯부터 사용";
-        else usage = "클릭 또는 " + (index + 1) + " 키";
-        return ItemLabels.name(item) + " [" + ItemSpec.categoryOf(item) + "] · " + count + "회 · " + usage;
-    }
-
     private void updateClockAndBanner(BattleState state) {
         clock.setText(String.format("%02d:%02d", state.getElapsedMillis() / 60000,
                 state.getElapsedMillis() / 1000 % 60));
         if (System.currentTimeMillis() >= feedbackUntil) {
             status.setForeground(UniversityPixelTheme.TEXT);
-            status.setText(state.getStatus() == BattleState.Status.PAUSED ? "일시정지 · P 키로 계속"
-                    : online ? ""
-                    : "");
+            status.setText(state.getStatus() == BattleState.Status.PAUSED ? "일시정지 · P 키로 계속" : "");
             layoutStatusBanner();
         }
     }
-    private void onlineEffects(ParticipantState previous, ParticipantState current, Board board, boolean monster) {
-        if (previous == null) return;
-        int lines = current.getGameState().getLinesCleared() - previous.getGameState().getLinesCleared();
-        BoardState before = previous.getGameState().getBoard();
-        BoardState after = current.getGameState().getBoard();
-        // 구 서버는 출처 ID를 보내지 않는다. 4칸 정착 또는 줄 삭제도 착지로 인정한다.
-        if (BoardChanges.latestPlacedOrigin(after) > BoardChanges.latestPlacedOrigin(before) || lines > 0
-                || BoardChanges.oldWirePlacement(before, after))
-            arena.showPlacement(monster);
-        if (lines > 0) {
-            board.showLineClear(lines, current.getGameState().getCombo(), false);
-            arena.showClear(lines, current.getGameState().getCombo(), false, monster);
-            if (!monster) sound(AudioService.Event.LINE_CLEAR);
-        }
-        if (current.getHp() < previous.getHp()) {
-            showHitAtImpact(board);
-            (monster ? playerBoard : enemyBoard).showAttack();
-            arena.showEffect(monster ? PixelArena.Effect.ATTACK : PixelArena.Effect.MONSTER_ATTACK,
-                    previous.getHp() - current.getHp(), monster);
-            soundAtImpact(monster ? AudioService.Event.ATTACK : AudioService.Event.HIT);
-            setFeedback((monster ? "공격 적중  " : "피격  ")
-                    + (previous.getHp() - current.getHp()) + " DAMAGE");
-        }
-    }
+
 }

@@ -27,24 +27,6 @@ public final class ParticipantState {
     private final int totalDamage;
 
     ParticipantState(String id, String name, int hp, int maxHp, GameState gameState,
-                     boolean eliminated) {
-        this(id, name, hp, maxHp, gameState, eliminated, "student", 3,
-                Collections.<String>emptyList(), Collections.<Integer>emptyList(),
-                0, 0, 0, 0, 0, 500, 0, 0);
-    }
-
-    ParticipantState(String id, String name, int hp, int maxHp, GameState gameState,
-            boolean eliminated, String characterId, int itemSlots, List<String> items,
-            int fever, long feverRemainingMillis, long timeWarpRemainingMillis,
-            int pendingGarbageLines, long garbageWaitRemainingMillis, int gravityMillis,
-            int maxCombo, int totalDamage) {
-        this(id, name, hp, maxHp, gameState, eliminated, characterId, itemSlots, items,
-                Collections.nCopies(items.size(), 1), fever, feverRemainingMillis,
-                timeWarpRemainingMillis, pendingGarbageLines, garbageWaitRemainingMillis,
-                gravityMillis, maxCombo, totalDamage);
-    }
-
-    ParticipantState(String id, String name, int hp, int maxHp, GameState gameState,
             boolean eliminated, String characterId, int itemSlots, List<String> items,
             List<Integer> itemCharges, int fever, long feverRemainingMillis,
             long timeWarpRemainingMillis, int pendingGarbageLines,

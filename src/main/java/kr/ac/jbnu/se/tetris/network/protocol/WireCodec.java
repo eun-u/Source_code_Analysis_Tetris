@@ -181,9 +181,9 @@ public final class WireCodec {
                 case CLOSED:
                     keys(value, new String[] { VERSION, MESSAGE, TYPE, REASON_CODE }, new String[0]);
                     String reason = text(value.get(REASON_CODE), 256);
-                    return type == NetworkUpdate.Type.CONNECTION_FAILED ? NetworkUpdate.connectionFailed(reason)
-                            : type == NetworkUpdate.Type.ERROR ? NetworkUpdate.error(reason)
-                            : NetworkUpdate.closed(reason);
+                    if (type == NetworkUpdate.Type.CONNECTION_FAILED) return NetworkUpdate.connectionFailed(reason);
+                    if (type == NetworkUpdate.Type.ERROR) return NetworkUpdate.error(reason);
+                    return NetworkUpdate.closed(reason);
                 case ROOM_STATE:
                     keys(value, new String[] { VERSION, MESSAGE, TYPE, ROOM }, new String[0]);
                     return NetworkUpdate.roomState(decodeRoomState(value.get(ROOM)));
@@ -272,9 +272,9 @@ public final class WireCodec {
             case REQUEST_REMATCH:
             case GET_ROOM_STATE:
                 keys(value, new String[] { TYPE }, new String[0]);
-                return type == RoomCommand.Type.LEAVE_ROOM ? RoomCommand.leaveRoom()
-                        : type == RoomCommand.Type.REQUEST_REMATCH ? RoomCommand.requestRematch()
-                        : RoomCommand.getRoomState();
+                if (type == RoomCommand.Type.LEAVE_ROOM) return RoomCommand.leaveRoom();
+                if (type == RoomCommand.Type.REQUEST_REMATCH) return RoomCommand.requestRematch();
+                return RoomCommand.getRoomState();
             default:
                 throw new IOException("Unknown room command");
         }

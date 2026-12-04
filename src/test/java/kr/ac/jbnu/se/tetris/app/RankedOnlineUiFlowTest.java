@@ -102,7 +102,7 @@ public final class RankedOnlineUiFlowTest {
                                 "record still pending while DB held");
                         check(onEdt(() -> button(child(secondApp.getScreens(), ResultPanel.class), "로비로").isEnabled()),
                                 "held database worker keeps EDT responsive");
-                        edt(() -> firstApp.close());
+                        edt(firstApp::close);
                         store.releaseFinish.countDown();
                         awaitEdt(() -> store.records.values().iterator().next().getStatus() == MatchRecord.Status.FINALIZED
                                 && labelContains(child(secondApp.getScreens(), ResultPanel.class), "저장되었습니다"),
@@ -163,8 +163,8 @@ public final class RankedOnlineUiFlowTest {
             check(("Bearer " + FIRST).equals(request.getRequestHeaders().getFirst("Authorization"))
                     || ("Bearer " + SECOND).equals(request.getRequestHeaders().getFirst("Authorization")),
                     "signed-in leaderboard request");
-            boolean saved = store.records.values().stream().anyMatch(record ->
-                    record.getStatus() == MatchRecord.Status.FINALIZED);
+            boolean saved = store.records.values().stream().anyMatch(matchRecord ->
+                    matchRecord.getStatus() == MatchRecord.Status.FINALIZED);
             answer(request, 200, saved ? "[{\"rank\":1,\"user_id\":\"" + SECOND
                     + "\",\"display_name\":\"Player\",\"rating\":1016,\"wins\":1,"
                     + "\"losses\":0,\"games\":1}]" : "[]");
@@ -232,9 +232,9 @@ public final class RankedOnlineUiFlowTest {
     }
     private static void awaitEdt(BooleanSupplier condition, String name) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-        while (!onEdt(() -> condition.getAsBoolean()) && System.nanoTime() < deadline)
+        while (!onEdt(condition::getAsBoolean) && System.nanoTime() < deadline)
             Thread.sleep(15);
-        check(onEdt(() -> condition.getAsBoolean()), name);
+        check(onEdt(condition::getAsBoolean), name);
     }
     private static void check(boolean valid, String name) {
         if (!valid) throw new AssertionError(name);

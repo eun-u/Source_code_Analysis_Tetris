@@ -187,7 +187,7 @@ public final class BattleManagerTest {
     }
 
     private static PieceGenerator constant(final PieceType type) {
-        return new PieceGenerator() { public PieceType nextPiece() { return type; } };
+        return () -> type;
     }
 
     private static int count(BattleResult result, BattleEvent.Type type) {

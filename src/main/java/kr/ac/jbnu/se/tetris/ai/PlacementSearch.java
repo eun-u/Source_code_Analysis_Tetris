@@ -22,17 +22,11 @@ final class PlacementSearch {
     };
 
     static final class Candidate {
-        final Piece piece;
-        final int x;
-        final int y;
         final boolean held;
         final PlacementResult result;
         final List<GameAction.Type> actions;
 
         Candidate(Node node, PlacementResult result) {
-            this.piece = node.piece;
-            this.x = node.x;
-            this.y = result.getY();
             this.held = node.held;
             this.result = result;
             this.actions = append(node.path, GameAction.Type.HARD_DROP);
@@ -74,21 +68,14 @@ final class PlacementSearch {
                 || state.isAwaitingSpawn()) {
             return new Result(Collections.<Candidate>emptyList(), false);
         }
-        return search(state.getBoard(), state.getActivePiece(), state.getPieceX(), state.getPieceY(),
-                state.canHold(), state.getHoldPiece(), state.getNextPieces(), maxStates,
-                budgetNanos, started);
-    }
-
-    private static Result search(BoardState board, Piece activePiece, int pieceX, int pieceY,
-                                 boolean canHold, PieceType holdPiece, List<PieceType> nextPieces,
-                                 int maxStates, long budgetNanos, long started) {
-        Node initial = new Node(activePiece, pieceX, pieceY,
+        BoardState board = state.getBoard();
+        Node initial = new Node(state.getActivePiece(), state.getPieceX(), state.getPieceY(),
                 false, Collections.<GameAction.Type>emptyList());
         if (!PlacementSimulator.canPlace(board, initial.piece, initial.x, initial.y)) {
             return new Result(Collections.<Candidate>emptyList(), false);
         }
         Search run = new Search(board, maxStates, budgetNanos, started);
-        run.enqueueRoots(initial, heldRoot(board, canHold, holdPiece, nextPieces));
+        run.enqueueRoots(initial, heldRoot(board, state.canHold(), state.getHoldPiece(), state.getNextPieces()));
         return run.execute();
     }
 
@@ -120,7 +107,7 @@ final class PlacementSearch {
 
         Result execute() {
             int expanded = 0;
-            while (!queue.isEmpty()) {
+            while (!timedOut && !queue.isEmpty()) {
                 if (limitReached(expanded)) {
                     timedOut = true;
                     break;
@@ -129,7 +116,6 @@ final class PlacementSearch {
                 expanded++;
                 recordLanding(current);
                 expandMoves(current);
-                if (timedOut) break;
             }
             return new Result(candidates, timedOut);
         }

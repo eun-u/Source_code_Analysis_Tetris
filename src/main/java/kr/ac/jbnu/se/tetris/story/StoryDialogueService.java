@@ -71,9 +71,7 @@ public final class StoryDialogueService {
     /** 몬스터 HP가 20% 이하로 처음 내려간 순간 위기 대사를 한 번만 발화한다. */
     public synchronized StoryDialogueCue onMonsterCrisis(EncounterRun run, int hp, int maxHp) {
         requireRun(run);
-        if (maxHp <= 0 || hp < 0 || hp > maxHp) throw new IllegalArgumentException("Invalid monster HP");
-        if (run.isFinished() || hp == 0 || (long) hp * 100 > (long) maxHp * MONSTER_CRISIS_PERCENT
-                || !crisisTriggeredRuns.add(run.getRunId())) return null;
+        if (!shouldSpeakAtHp(run, hp, maxHp, MONSTER_CRISIS_PERCENT, crisisTriggeredRuns)) return null;
         String line = lines.get(run.getEncounterId(), "crisis");
         return line == null ? null : cue(StoryDialogueCue.Trigger.MONSTER_CRISIS, run, MONSTER, line);
     }
@@ -87,13 +85,18 @@ public final class StoryDialogueService {
     /** 진행 중인 몬스터 HP가 기준 이하로 처음 내려간 순간 한 번만 발화한다. */
     public synchronized StoryDialogueCue onMonsterHp(EncounterRun run, int hp, int maxHp) {
         requireRun(run);
-        if (maxHp <= 0 || hp < 0 || hp > maxHp) throw new IllegalArgumentException("Invalid monster HP");
-        if (run.isFinished() || hp == 0 || (long) hp * 100 > (long) maxHp * MONSTER_HP_PERCENT
-                || !hpTriggeredRuns.add(run.getRunId())) return null;
+        if (!shouldSpeakAtHp(run, hp, maxHp, MONSTER_HP_PERCENT, hpTriggeredRuns)) return null;
         String scripted = lines.get(run.getEncounterId(), "hp");
         return scripted != null
                 ? cue(StoryDialogueCue.Trigger.MONSTER_HP_THRESHOLD, run, MONSTER, scripted)
                 : cue(StoryDialogueCue.Trigger.MONSTER_HP_THRESHOLD, run, hpSpeaker(run), hpLine(run));
+    }
+
+    private static boolean shouldSpeakAtHp(EncounterRun run, int hp, int maxHp, int threshold,
+                                           Set<String> triggeredRuns) {
+        if (maxHp <= 0 || hp < 0 || hp > maxHp) throw new IllegalArgumentException("Invalid monster HP");
+        return !run.isFinished() && hp != 0 && (long) hp * 100 <= (long) maxHp * threshold
+                && triggeredRuns.add(run.getRunId());
     }
 
     /** recordBattleResult 직전/직후의 진행 스냅샷으로 최초 해금 이벤트를 구별한다. */

@@ -2,6 +2,7 @@ package kr.ac.jbnu.se.tetris.app;
 
 import kr.ac.jbnu.se.tetris.item.ItemSpec;
 import java.awt.CardLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
@@ -16,9 +17,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -36,7 +35,6 @@ import javax.swing.WindowConstants;
 import kr.ac.jbnu.se.tetris.ai.DifficultyProfileCatalog;
 import kr.ac.jbnu.se.tetris.character.CharacterCatalog;
 import kr.ac.jbnu.se.tetris.character.CharacterSpec;
-import kr.ac.jbnu.se.tetris.app.session.LocalMatchSession;
 import kr.ac.jbnu.se.tetris.app.session.CommandOutcome;
 import kr.ac.jbnu.se.tetris.app.session.MatchSession;
 import kr.ac.jbnu.se.tetris.app.session.OnlineMatchSession;
@@ -45,43 +43,29 @@ import kr.ac.jbnu.se.tetris.app.session.SessionSnapshot;
 import kr.ac.jbnu.se.tetris.app.session.SessionUpdate;
 import kr.ac.jbnu.se.tetris.app.session.Subscription;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
-import kr.ac.jbnu.se.tetris.battle.BattleEvent;
-import kr.ac.jbnu.se.tetris.core.GameEvent;
 import kr.ac.jbnu.se.tetris.core.GameAction;
 import kr.ac.jbnu.se.tetris.core.GameState;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
-import kr.ac.jbnu.se.tetris.network.NetworkSubscription;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
-import kr.ac.jbnu.se.tetris.network.RoomCommand;
 import kr.ac.jbnu.se.tetris.network.RequestOutcome;
 import kr.ac.jbnu.se.tetris.network.RoomState;
 import kr.ac.jbnu.se.tetris.network.NetworkClient;
-import kr.ac.jbnu.se.tetris.network.WebSocketNetworkClient;
-import kr.ac.jbnu.se.tetris.network.RankedOnlineConfig;
+import kr.ac.jbnu.se.tetris.network.protocol.WebSocketNetworkClient;
+import kr.ac.jbnu.se.tetris.ranking.RankedOnlineConfig;
 import kr.ac.jbnu.se.tetris.auth.AuthSession;
 import kr.ac.jbnu.se.tetris.auth.AuthService;
-import kr.ac.jbnu.se.tetris.auth.UsernameIdentity;
-import kr.ac.jbnu.se.tetris.auth.SignUpResult;
-import kr.ac.jbnu.se.tetris.ranking.LeaderboardService;
-import kr.ac.jbnu.se.tetris.ranking.LeaderboardEntry;
 import kr.ac.jbnu.se.tetris.audio.AudioService;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.GameArt;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.LeaderboardPanel;
 import kr.ac.jbnu.se.tetris.story.CampaignProgress;
 import kr.ac.jbnu.se.tetris.story.EncounterRun;
 import kr.ac.jbnu.se.tetris.story.MonsterSpec;
-import kr.ac.jbnu.se.tetris.story.MonsterTier;
-import kr.ac.jbnu.se.tetris.story.Stage;
 import kr.ac.jbnu.se.tetris.story.StageCatalog;
-import kr.ac.jbnu.se.tetris.story.StoryProgressService;
-import kr.ac.jbnu.se.tetris.story.StoryDialogueCue;
-import kr.ac.jbnu.se.tetris.story.StoryDialogueService;
 import kr.ac.jbnu.se.tetris.ui.ScreenRouter;
 import kr.ac.jbnu.se.tetris.ui.SessionUiBinding;
 import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
 import kr.ac.jbnu.se.tetris.ui.seongeun.model.PlayerData;
-import kr.ac.jbnu.se.tetris.ui.seongeun.model.RoomData;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.BattlePanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.CharacterShopPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.LocalGamePanel;
@@ -94,16 +78,14 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.panels.RoomListPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.SignUpPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.StoryStageSelectPanel;
 import kr.ac.jbnu.se.tetris.ui.seongeun.panels.WaitingRoomPanel;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 /** 성은 원본 화면과 이동 버튼에 현재 게임 세션을 붙이는 실행 조립부. */
 public final class SeongeunApplication implements AutoCloseable {
     private static final String PLAYER_LABEL = "Player";
     private static final String WAITING_ROOM_BUTTON = "대기방으로";
-    private static final long LEAVE_AWAITING_ROOM_STATE = -1L;
     private static final String LOCAL_PLAY_STATUS = "로컬 플레이";
     private static final String NAVIGATE_BACK = "navigate-back";
-    private static final String USERNAME_RULE = "아이디는 영문 시작, 영문·숫자·_ 3~20자로 입력하세요.";
-    private static final String LOGIN_COMPLETE_PREFIX = "온라인 PvP 로그인 완료 · ";
     private static final String LOGIN_SCREEN = "LOGIN";
     private static final String SIGN_UP = "SIGN_UP";
     private static final String LOBBY_SCREEN = "LOBBY";
@@ -129,8 +111,7 @@ public final class SeongeunApplication implements AutoCloseable {
     private JMenuItem characterMenuItem;
     private final Random seeds;
     private final StageCatalog stages = StageCatalog.loadDefault();
-    private final StoryProgressService progress = new StoryProgressService(stages);
-    private final StoryDialogueService dialogues = new StoryDialogueService(stages);
+    private final StoryFlow story;
     private final CharacterCatalog characters = CharacterCatalog.loadDefault();
     private final Map<String, Integer> characterPrices = new LinkedHashMap<String, Integer>();
     private final LoginPanel login = new LoginPanel();
@@ -159,25 +140,21 @@ public final class SeongeunApplication implements AutoCloseable {
     private PostLoginDestination postLoginDestination = PostLoginDestination.NONE;
     private String accountStatus = LOCAL_PLAY_STATUS;
     private RankedOnlineConfig rankedConfig;
-    private AuthService auth;
-    private AuthSession accountSession;
-    private boolean authBusy;
-    private long authEpoch;
-    private int completedAuthRequests;
-    private final Timer authRefresh;
+    private final AccountFlow accounts;
+    private final LeaderboardFlow leaderboardFlow;
+    private final OnlineRoomFlow online;
     private long refreshRequestId = -1;
     private String rankedSaveStatus;
     private String resultPresentedMatchId;
     private Timer resultDelay;
-    private boolean rankingBusy;
-    private boolean rankingReloadPending;
     private final PlayerSaveStore saveStore;
     private PlayerSaveStore.Data saveData;
     private boolean saveWritable = true;
     private boolean saveDirty;
     private final Timer localGravity;
     private JFrame frame;
-    private int lastViewWidth, lastViewHeight;
+    private int lastViewWidth;
+    private int lastViewHeight;
     private boolean correctingWindowSize;
     private String currentScreen;
     private String lastMessage;
@@ -185,20 +162,10 @@ public final class SeongeunApplication implements AutoCloseable {
     private TutorialSession tutorial;
     private MatchSession match;
     private Subscription matchSubscription;
-    private NetworkClient network;
-    private NetworkSubscription networkSubscription;
-    private RoomState roomState;
-    private String acceptedOnlineMatchId;
-    private long pendingLeaveRequestId;
-    private String requestedRoomName;
-    private boolean onlineConnected;
-    private boolean onlineResultReturned;
     private boolean storyBattle;
     private String displayedBattleMatchId;
     private boolean closed;
     private final Set<Long> itemRequests = new HashSet<Long>();
-    private int earnedReward;
-    private List<StoryDialogueCue> resultDialogue = Collections.emptyList();
 
     public SeongeunApplication() { this(new Random(), PlayerSaveStore.defaultStore()); }
 
@@ -209,6 +176,10 @@ public final class SeongeunApplication implements AutoCloseable {
         if (seeds == null) throw new IllegalArgumentException("Seed generator is required");
         this.seeds = seeds;
         this.saveStore = saveStore;
+        this.story = new StoryFlow(stages, lobby, storySelect, battle, new StoryFlow.SaveHost() {
+            @Override public PlayerSaveStore.Data currentSave() { return saveData; }
+            @Override public boolean commitSave(PlayerSaveStore.Data next) { return SeongeunApplication.this.commitSave(next); }
+        });
         this.tutorialPreferences = saveStore == null ? null : TutorialPreferenceStore.defaultStore();
         this.displayPreferences = saveStore == null ? null : DisplayPreferenceStore.defaultStore();
         if (tutorialPreferences != null) {
@@ -219,14 +190,18 @@ public final class SeongeunApplication implements AutoCloseable {
             try { transitionsOff = displayPreferences.loadTransitionsOff(); }
             catch (IOException ignored) { transitionsOff = false; }
         }
+        AuthService authService = null;
         try {
             rankedConfig = RankedOnlineConfig.load();
-            if (rankedConfig != null) auth = rankedConfig.createAuthService();
+            if (rankedConfig != null) authService = rankedConfig.createAuthService();
         } catch (IOException invalid) { lastMessage = "온라인 설정을 읽지 못했습니다. 로컬 플레이는 가능합니다."; }
-        login.setOnlineAvailable(auth != null);
-        authRefresh = new Timer(30000, event -> refreshAccount());
-        authRefresh.setCoalesce(true);
-        authRefresh.start();
+        login.setOnlineAvailable(authService != null);
+        accounts = new AccountFlow(authService, login, signUp, createAccountHost());
+        leaderboardFlow = new LeaderboardFlow(accounts, rankedConfig, leaderboard, new LeaderboardFlow.Host() {
+            @Override public boolean isClosed() { return closed; }
+            @Override public boolean isShowingLeaderboard() { return LEADERBOARD_SCREEN.equals(currentScreen); }
+        });
+        online = new OnlineRoomFlow(roomList, waitingRoom, createOnlineHost());
         battle.setAudio(audio);
         characterPrices.put("student", 0);
         characterPrices.put("attacker", 100);
@@ -234,7 +209,7 @@ public final class SeongeunApplication implements AutoCloseable {
         characterPrices.put("utility", 120);
         try {
             saveData = saveStore == null ? PlayerSaveStore.Data.initial() : saveStore.load();
-            progress.restoreCompletedEncounterIds(saveData.getCleared());
+            story.restoreCompletedEncounterIds(saveData.getCleared());
         } catch (IOException | IllegalArgumentException invalid) {
             saveData = PlayerSaveStore.Data.initial();
             saveWritable = false;
@@ -256,6 +231,66 @@ public final class SeongeunApplication implements AutoCloseable {
             @Override public void actionPerformed(java.awt.event.ActionEvent event) { navigateBack(); }
         });
         show(LOBBY_SCREEN);
+    }
+
+    private AccountFlow.Host createAccountHost() {
+        return new AccountFlow.Host() {
+            @Override public boolean isClosed() { return closed; }
+            @Override public String currentScreen() { return currentScreen; }
+            @Override public void closeOnlineSession() {
+                if (online.isWebSocket()) closeSession();
+            }
+            @Override public void clearLeaderboard() { leaderboardFlow.clearForIdentityChange(); }
+            @Override public void accountStatus(String status) { setAccountStatus(status); }
+            @Override public void updateAccountStatusUi() {
+                settings.setAccountStatus(accountStatus, accounts.session() != null,
+                        accounts.available(), accounts.busy());
+            }
+            @Override public void afterLogin() { resumeAfterLogin(); }
+            @Override public void showLogin() { show(LOGIN_SCREEN); }
+            @Override public void afterSignOut() {
+                String destination = SETTINGS_SCREEN.equals(currentScreen) ? SETTINGS_SCREEN : LOBBY_SCREEN;
+                showDestination(destination);
+            }
+            @Override public void message(String text) { SeongeunApplication.this.message(text); }
+            @Override public void afterRefresh(AuthSession session) { onAccountRefreshed(session); }
+            @Override public void refreshFailed(boolean expired) { reportRefreshFailure(expired); }
+        };
+    }
+
+    private OnlineRoomFlow.Host createOnlineHost() {
+        return new OnlineRoomFlow.Host() {
+            @Override public boolean isClosed() { return closed; }
+            @Override public MatchSession currentMatch() { return match; }
+            @Override public void closeSession() { SeongeunApplication.this.closeSession(); }
+            @Override public void installOnlineMatch(NetworkClient client) {
+                installMatch(new OnlineMatchSession(newRunId(), client));
+            }
+            @Override public OnlineRoomFlow.Screen currentScreen() {
+                if (ROOM_LIST.equals(currentScreen)) return OnlineRoomFlow.Screen.ROOM_LIST;
+                if (WAITING_ROOM.equals(currentScreen)) return OnlineRoomFlow.Screen.WAITING_ROOM;
+                if (BATTLE_SCREEN.equals(currentScreen)) return OnlineRoomFlow.Screen.BATTLE;
+                return OnlineRoomFlow.Screen.OTHER;
+            }
+            @Override public void showScreen(OnlineRoomFlow.Screen screen) {
+                if (screen == OnlineRoomFlow.Screen.ROOM_LIST) show(ROOM_LIST);
+                else if (screen == OnlineRoomFlow.Screen.WAITING_ROOM) show(WAITING_ROOM);
+                else throw new IllegalArgumentException("Only online room screens can be shown");
+            }
+            @Override public void onApprovedMatch() {
+                rankedSaveStatus = "SAVE_PENDING";
+                result.setRankedStatus(online.isWebSocket() ? rankStatusText(rankedSaveStatus) : "");
+            }
+            @Override public void onRankedSaveStatus(NetworkUpdate update) {
+                SeongeunApplication.this.onRankedSaveStatus(update);
+            }
+            @Override public void onRequestOutcome(RequestOutcome outcome) {
+                SeongeunApplication.this.onRequestOutcome(outcome);
+            }
+            @Override public void onAuthInvalid() { accounts.expireNetworkSession(); }
+            @Override public void battleFeedback(String text) { battle.setFeedback(text); }
+            @Override public void message(String text) { SeongeunApplication.this.message(text); }
+        };
     }
 
     private void addScreens() {
@@ -281,10 +316,10 @@ public final class SeongeunApplication implements AutoCloseable {
         // 원본의 로그인 버튼은 계정 확인 기능이 아니라 로컬 로비 진입이었다.
         login.setLoginAction(event -> enterLocalLobby());
         login.setBackAction(event -> cancelLogin());
-        login.setOnlineLoginAction(event -> loginOnline());
+        login.setOnlineLoginAction(event -> accounts.login());
         login.setSignUpAction(event -> show(SIGN_UP));
         signUp.setBackAction(event -> cancelSignUp());
-        signUp.setRegisterAction(event -> registerOnline());
+        signUp.setRegisterAction(event -> accounts.register());
         lobby.setStoryAction(event -> showStories());
         lobby.setOnlineBattleAction(event -> openOnline());
         lobby.setLocalModeAction(event -> show(LOCAL_MODE));
@@ -302,19 +337,19 @@ public final class SeongeunApplication implements AutoCloseable {
         settings.setSkipTutorialAction(this::saveSkipTutorial);
         settings.setReduceTransitionsAction(this::saveTransitionsOff);
         leaderboard.setBackAction(event -> show(LOBBY_SCREEN));
-        leaderboard.setReloadAction(event -> loadLeaderboard());
+        leaderboard.setReloadAction(event -> leaderboardFlow.load());
         characterShop.setBackAction(event -> show(LOBBY_SCREEN));
         characterShop.setSelectionAction(this::selectCharacter);
         characterShop.setSkinSelectionAction(this::selectBackgroundSkin);
         storySelect.setBackAction(event -> show(LOBBY_SCREEN));
         bindStageActions();
         roomList.setBackAction(event -> leaveOnlineLobby());
-        roomList.setRooms(Collections.<RoomData>emptyList(), room -> joinRoom(room.getRoomName()));
+        online.prepareOpen();
         roomList.setCreateRoomAction(event -> createRoom());
         roomList.setJoinByIdAction(event -> promptJoin());
         roomList.setRetryAction(event -> retryOnlineConnection());
-        waitingRoom.setBackAction(event -> leaveRoom());
-        waitingRoom.setReadyAction(event -> toggleReady());
+        waitingRoom.setBackAction(event -> online.leaveRoom());
+        waitingRoom.setReadyAction(event -> online.toggleReady());
         battle.setResultAction(event -> showBattleResult());
         result.setReturnAction(event -> returnFromResult());
         result.setLobbyAction(event -> { closeSession(); show(LOBBY_SCREEN); });
@@ -346,7 +381,7 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private void toggleAccount() {
-        if (accountSession == null) openLogin(SETTINGS_SCREEN, PostLoginDestination.NONE);
+        if (accounts.session() == null) openLogin(SETTINGS_SCREEN, PostLoginDestination.NONE);
         else signOutOnline();
     }
 
@@ -355,7 +390,7 @@ public final class SeongeunApplication implements AutoCloseable {
             final int stageIndex = index;
             for (MonsterSpec monster : stages.getStages().get(index).getEncounters()) {
                 final String selected = monster.getId();
-                storySelect.setStageAction(stageIndex, selected, event -> startStory(stageIndex, selected));
+                storySelect.setStageAction(selected, event -> startStory(stageIndex, selected));
             }
         }
     }
@@ -368,7 +403,7 @@ public final class SeongeunApplication implements AutoCloseable {
     private void buildMenu() {
         // 원본 화면에 없던 기능은 패널 좌표와 기존 버튼을 바꾸지 않고 메뉴로 연다.
         JMenu functions = new JMenu("기능");
-        addMenuItem(functions, "튜토리얼", () -> startTutorial());
+        addMenuItem(functions, "튜토리얼", this::startTutorial);
         addMenuItem(functions, "HOLD", () -> submit(GameAction.Type.HOLD));
         addMenuItem(functions, "현재 게임 안내", this::showGameInformation);
         addMenuItem(functions, "일시정지 / 계속", this::togglePause);
@@ -378,11 +413,11 @@ public final class SeongeunApplication implements AutoCloseable {
         characterMenuItem.setEnabled(false);
         functions.add(characterMenuItem);
         menu.add(functions);
-        JMenu online = new JMenu("온라인");
-        addMenuItem(online, "방 번호로 입장...", this::promptJoin);
-        addMenuItem(online, "방 번호 보기", this::showRoomId);
-        addMenuItem(online, "온라인 PvP 랭킹", this::showLeaderboard);
-        menu.add(online);
+        JMenu onlineMenu = new JMenu("온라인");
+        addMenuItem(onlineMenu, "방 번호로 입장...", this::promptJoin);
+        addMenuItem(onlineMenu, "방 번호 보기", this.online::showRoomId);
+        addMenuItem(onlineMenu, "온라인 PvP 랭킹", this::showLeaderboard);
+        menu.add(onlineMenu);
         JMenu sound = new JMenu("소리");
         javax.swing.JCheckBoxMenuItem mute = new javax.swing.JCheckBoxMenuItem("효과음 끄기", audio.isMuted());
         mute.addActionListener(event -> audio.setMuted(mute.isSelected())); sound.add(mute);
@@ -395,14 +430,6 @@ public final class SeongeunApplication implements AutoCloseable {
         menu.add(sound);
     }
 
-    private static String tierName(MonsterTier tier) {
-        switch (tier) {
-            case NORMAL: return "일반";
-            case ELITE: return "엘리트";
-            default: return "보스";
-        }
-    }
-
     private void addMenuItem(JMenu parent, String text, Runnable action) {
         JMenuItem item = new JMenuItem(text);
         item.addActionListener(event -> action.run());
@@ -413,10 +440,9 @@ public final class SeongeunApplication implements AutoCloseable {
         ScreenRouter.requireEdt();
         if (closed) return;
         if (!id.equals(currentScreen)) audio.play(AudioService.Event.BUTTON);
-        if (LOBBY_SCREEN.equals(id)) refreshLobbyProgress();
+        if (LOBBY_SCREEN.equals(id)) story.updateLobby();
         if (!transitionsOff && !id.equals(currentScreen) && frame != null && frame.isShowing())
-            transition.play(BATTLE_SCREEN.equals(id) ? UniversityPixelTheme.CORAL
-                    : LOBBY_SCREEN.equals(id) || STORY_STAGE.equals(id) ? UniversityPixelTheme.GOLD : UniversityPixelTheme.MINT);
+            transition.play(transitionColor(id));
         cards.show(screens, id);
         currentScreen = id;
         characterMenuItem.setEnabled(LOBBY_SCREEN.equals(id) || CHARACTER_SHOP.equals(id));
@@ -424,43 +450,27 @@ public final class SeongeunApplication implements AutoCloseable {
         if (BATTLE_SCREEN.equals(id)) SwingUtilities.invokeLater(() -> battle.getPlayerBoard().requestFocusInWindow());
     }
 
-    private void refreshLobbyProgress() {
-        int cleared = 0, total = 0;
-        CampaignProgress campaign = progress.getCampaignProgress();
-        MonsterSpec next = null, last = null;
-        int nextLevel = 0, chapterIndex = 0, nextChapter = 0;
-        for (Stage stage : stages.getStages()) {
-            for (MonsterSpec monster : stage.getEncounters()) {
-                total++;
-                last = monster;
-                if (campaign.isEncounterCleared(monster.getId())) cleared++;
-                else if (next == null && campaign.isEncounterUnlocked(stage.getId(), monster.getId())) {
-                    next = monster; nextLevel = total; nextChapter = chapterIndex;
-                }
-            }
-            chapterIndex++;
-        }
-        boolean allCleared = next == null;
-        if (allCleared) { next = last; nextLevel = total; nextChapter = Math.max(0, chapterIndex - 1); }
-        lobby.setStoryProgress(cleared, total);
-        if (next != null) {
-            String[] chapters = { "대학교 과정", "졸업 과정", "취업 과정" };
-            lobby.setNextBattle(nextLevel, next.getName(), tierName(next.getTier()),
-                    chapters[Math.min(chapters.length - 1, nextChapter)], next.getTier() == MonsterTier.BOSS, allCleared);
-        }
-        lobby.setCoins(saveData.getCoins());
+    private static Color transitionColor(String screen) {
+        if (BATTLE_SCREEN.equals(screen)) return UniversityPixelTheme.CORAL;
+        if (LOBBY_SCREEN.equals(screen) || STORY_STAGE.equals(screen)) return UniversityPixelTheme.GOLD;
+        return UniversityPixelTheme.MINT;
     }
 
     private void showStories() {
-        storySelect.updateProgress(progress.getCampaignProgress(), stages);
+        story.updateStageSelection();
         show(STORY_STAGE);
     }
 
     private void showSettings() {
         settings.update(audio.isBgmMuted(), audio.getBgmVolume(), audio.isMuted(),
                 audio.getVolume(), skipTutorial, transitionsOff);
-        settings.setAccountStatus(accountStatus, accountSession != null, auth != null, authBusy);
+        settings.setAccountStatus(accountStatus, accounts.session() != null, accounts.available(), accounts.busy());
         show(SETTINGS_SCREEN);
+    }
+
+    private void showDestination(String destination) {
+        if (SETTINGS_SCREEN.equals(destination)) showSettings();
+        else show(destination);
     }
 
     /** 로그인을 요구한 기능을 기억해 인증 후 메뉴를 다시 찾지 않게 한다. */
@@ -476,36 +486,19 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private void cancelLogin() {
-        invalidatePendingAuth();
+        accounts.cancelPending();
         clearSecrets(login);
         postLoginDestination = PostLoginDestination.NONE;
         String destination = loginReturnScreen;
         loginReturnScreen = LOBBY_SCREEN;
-        if (SETTINGS_SCREEN.equals(destination)) showSettings(); else show(LOBBY_SCREEN);
+        showDestination(destination);
     }
 
     private void cancelSignUp() {
-        invalidatePendingAuth();
+        accounts.cancelPending();
         clearSecrets(signUp);
         show(LOGIN_SCREEN);
         SwingUtilities.invokeLater(login::focusUsername);
-    }
-
-    private void invalidatePendingAuth() {
-        authEpoch++;
-        authBusy = false;
-        login.setBusy(false);
-        signUp.setBusy(false);
-    }
-
-    private void discardStaleAuthSession(AuthSession stale) {
-        if (stale == null || auth == null) return;
-        new javax.swing.SwingWorker<Void, Void>() {
-            @Override protected Void doInBackground() {
-                auth.discardSessionIf(stale);
-                return null;
-            }
-        }.execute();
     }
 
     private void resumeAfterLogin() {
@@ -523,7 +516,7 @@ public final class SeongeunApplication implements AutoCloseable {
     private void setAccountStatus(String status) {
         accountStatus = status;
         lobby.setAccountStatus(status);
-        settings.setAccountStatus(status, accountSession != null, auth != null, authBusy);
+        settings.setAccountStatus(status, accounts.session() != null, accounts.available(), accounts.busy());
     }
 
     private void saveSkipTutorial(boolean skip) {
@@ -614,31 +607,20 @@ public final class SeongeunApplication implements AutoCloseable {
         }
     }
 
-    private static int storyReward(MonsterTier tier) {
-        switch (tier) {
-            case NORMAL: return 30;
-            case ELITE: return 50;
-            default: return 80;
-        }
-    }
-
     private void startStory(int stageIndex, String encounterId) {
         ScreenRouter.requireEdt();
         if (closed || stageIndex >= stages.getStages().size()) return;
         String stageId = stages.getStages().get(stageIndex).getId();
-        CampaignProgress campaign = progress.getCampaignProgress();
-        if (!campaign.isEncounterUnlocked(stageId, encounterId)) {
+        if (!story.isUnlocked(stageId, encounterId)) {
             message("아직 잠긴 전투입니다.");
             return;
         }
         closeSession();
-        earnedReward = 0;
-        resultDialogue = Collections.emptyList();
-        EncounterRun run = progress.startEncounter(stageId, encounterId, newRunId(), "local", "monster");
+        EncounterRun run = story.startEncounter(stageId, encounterId, newRunId());
         MonsterSpec spec = run.getMonster();
         kr.ac.jbnu.se.tetris.ai.DifficultyProfile difficulty = DifficultyProfileCatalog.forEncounter(spec);
         MonsterSession engine = new MonsterSession(seeds.nextLong(), spec.getName(),
-                DifficultyProfileCatalog.forEncounter(spec), selectedCharacter(),
+                difficulty, selectedCharacter(),
                 run.getRunId(), run.getLocalParticipantId(), run.getMonsterParticipantId());
         storyBattle = true;
         battle.setEncounter(stageId, difficulty.getLevel(), spec.getTier(), GameArt.keyForLevel(difficulty.getLevel()));
@@ -647,8 +629,7 @@ public final class SeongeunApplication implements AutoCloseable {
         show(BATTLE_SCREEN);
         ((LocalMatchSession) match).startClock();
         renderMatch();
-        StoryDialogueCue encounter = dialogues.onEncounterStart(run);
-        if (encounter != null) battle.showStoryDialogue(encounter.getSpeaker(), encounter.getText());
+        story.showEncounterCue(run);
     }
 
     private void startLocal(LocalGameSession.Mode mode) {
@@ -675,14 +656,11 @@ public final class SeongeunApplication implements AutoCloseable {
     void submit(GameAction.Type action) {
         ScreenRouter.requireEdt();
         if (closed || (!LOCAL_GAME.equals(currentScreen) && !BATTLE_SCREEN.equals(currentScreen))) return;
-        if (localGame != null && !localGame.isFinished()) {
-            GameState before = localGame.getPlayerState(); localGame.submit(action);
-            localInputEffects(action, before, localGame.getPlayerState()); renderLocal();
-        } else if (tutorial != null) {
-            GameState before = tutorial.getPlayerState(); tutorial.submit(action);
-            localInputEffects(action, before, tutorial.getPlayerState()); renderLocal();
-        }
-        else if (match != null && match.getSnapshot().getCapabilities().canSubmit()) {
+        PlaySession local = localGame != null && !localGame.isFinished() ? localGame : tutorial;
+        if (local != null) {
+            GameState before = local.getPlayerState(); local.submit(action);
+            localInputEffects(action, before, local.getPlayerState()); renderLocal();
+        } else if (match != null && match.getSnapshot().getCapabilities().canSubmit()) {
             match.submit(new PlayerIntent(action));
         }
     }
@@ -700,8 +678,8 @@ public final class SeongeunApplication implements AutoCloseable {
     private void advanceGravity() {
         ScreenRouter.requireEdt();
         if (closed || !LOCAL_GAME.equals(currentScreen)) return;
-        if (localGame != null && !localGame.isPaused()) { localGame.tick(); renderLocal(); }
-        else if (tutorial != null && !tutorial.isPaused()) { tutorial.tick(); renderLocal(); }
+        PlaySession local = currentLocalSession();
+        if (local != null && !local.isPaused()) { local.tick(); renderLocal(); }
     }
 
     private void renderLocal() {
@@ -725,8 +703,12 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private GameState currentLocalState() {
-        if (localGame != null) return localGame.getPlayerState();
-        return tutorial != null ? tutorial.getPlayerState() : null;
+        PlaySession local = currentLocalSession();
+        return local == null ? null : local.getPlayerState();
+    }
+
+    private PlaySession currentLocalSession() {
+        return localGame != null ? localGame : tutorial;
     }
 
     /** 튜토리얼을 마치면 다음부터 자동 안내를 건너뛰고 결과 화면을 보여 준다. */
@@ -747,78 +729,20 @@ public final class SeongeunApplication implements AutoCloseable {
 
     private void onMatchUpdate(MatchSession session, SessionUpdate update) {
         if (closed || session != match) return;
-        if (session instanceof OnlineMatchSession) applyOnlineSnapshot(update.getSnapshot());
+        if (session instanceof OnlineMatchSession) online.applyApprovedSnapshot(update.getSnapshot());
         if (storyBattle && session instanceof LocalMatchSession) {
-            recordStoryResult((LocalMatchSession) session, update.getSnapshot().getMatchId());
+            story.recordResult((LocalMatchSession) session, update.getSnapshot().getMatchId());
         }
         CommandOutcome outcome = update.getOutcome();
-        if (outcome != null && outcome.getRequestId() == pendingLeaveRequestId) {
-            pendingLeaveRequestId = outcome.isAccepted() ? LEAVE_AWAITING_ROOM_STATE : 0;
-            if (!outcome.isAccepted() && update.getSnapshot().getPhase() != SessionPhase.FAILED
-                    && roomState != null && ROOM_LIST.equals(currentScreen))
-                show(WAITING_ROOM);
-        }
+        online.onMatchOutcome(outcome, update.getSnapshot().getPhase());
         if (outcome != null && itemRequests.remove(outcome.getRequestId()) && !outcome.isAccepted())
             battle.setFeedback("아이템 사용 불가 · " + outcome.getReasonCode());
         renderMatch();
         battle.applyEvents(update.getEvents(), update.getSnapshot().getLocalParticipantId());
         if (storyBattle) {
-            showStoryDialogues(update.getSnapshot(), update.getEvents());
-            showStoryHpDialogue(update.getSnapshot());
+            story.showStoryDialogues(update.getSnapshot(), update.getEvents());
+            story.showHpDialogue(update.getSnapshot());
         }
-    }
-
-    /** 스토리 전투 결과를 진행 상태에 한 번만 반영하고, 처음 이긴 경우 보상을 저장한다. */
-    private void recordStoryResult(LocalMatchSession local, String matchId) {
-        CampaignProgress before = progress.getCampaignProgress();
-        StoryProgressService.ResultDisposition disposition =
-                progress.recordBattleResult(matchId, local.getLastBattleResult());
-        List<StoryDialogueCue> cues = dialogues.onResult(progress.getActiveRun(),
-                disposition, before, progress.getCampaignProgress());
-        if (!cues.isEmpty()) resultDialogue = cues;
-        if (disposition != StoryProgressService.ResultDisposition.APPLIED_WIN) return;
-        EncounterRun won = progress.getActiveRun();
-        boolean firstClear = !saveData.getCleared().contains(won.getEncounterId());
-        int fullReward = storyReward(won.getMonster().getTier());
-        int reward = firstClear ? fullReward : fullReward / 5;
-        PlayerSaveStore.Data next = firstClear
-                ? saveData.withFirstClear(won.getEncounterId(), reward)
-                : saveData.withReplayReward(won.getEncounterId(), reward);
-        if (commitSave(next)) earnedReward = reward;
-    }
-
-    /** Queued story dialogue (strong attack and timed exchange) remains event-driven. */
-    private void showStoryDialogues(SessionSnapshot snapshot, List<BattleEvent> events) {
-        if (!storyBattle || snapshot == null || snapshot.getBattleState() == null) return;
-        EncounterRun run = progress.getActiveRun();
-        if (run == null || run.isFinished()) return;
-        showLineClearDialogues(run, snapshot.getLocalParticipantId(), events);
-        for (StoryDialogueCue cue : dialogues.onElapsed(run, snapshot.getBattleState().getElapsedMillis()))
-            battle.showStoryDialogue(cue.getSpeaker(), cue.getText());
-    }
-
-    private void showLineClearDialogues(EncounterRun run, String localParticipantId, List<BattleEvent> events) {
-        if (events == null) return;
-        for (BattleEvent event : events) {
-            if (event == null || event.getType() != BattleEvent.Type.CORE_EVENT
-                    || !localParticipantId.equals(event.getActorId())) continue;
-            GameEvent core = event.getCoreEvent();
-            if (core == null || core.getType() != GameEvent.Type.LINE_CLEAR) continue;
-            StoryDialogueCue cue = dialogues.onPlayerLineClear(run, core.getLineCount());
-            if (cue != null) battle.showStoryDialogue(cue.getSpeaker(), cue.getText());
-        }
-    }
-
-    private void showStoryHpDialogue(SessionSnapshot snapshot) {
-        EncounterRun run = progress.getActiveRun();
-        BattleState state = snapshot.getBattleState();
-        if (run == null || state == null || state.getParticipant(run.getMonsterParticipantId()) == null) return;
-        kr.ac.jbnu.se.tetris.battle.ParticipantState monster =
-                state.getParticipant(run.getMonsterParticipantId());
-        StoryDialogueCue cue = dialogues.onMonsterHp(run, monster.getHp(), monster.getMaxHp());
-        if (cue != null) battle.showStoryDialogue(cue.getSpeaker(), cue.getText());
-        StoryDialogueCue crisis = dialogues.onMonsterCrisis(run, monster.getHp(), monster.getMaxHp());
-        if (crisis != null) battle.showStoryDialogue(crisis.getSpeaker(), crisis.getText());
     }
 
     private void renderMatch() {
@@ -868,7 +792,7 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private void renderFinishedMatch(SessionSnapshot snapshot, BattleState state) {
-        if (match instanceof OnlineMatchSession && onlineResultReturned) {
+        if (match instanceof OnlineMatchSession && online.resultReturned()) {
             show(WAITING_ROOM);
             return;
         }
@@ -882,16 +806,16 @@ public final class SeongeunApplication implements AutoCloseable {
                 state.getParticipant(snapshot.getLocalParticipantId());
         int lines = local.getGameState().getLinesCleared();
         String outcome = matchOutcome(state.getWinnerId(), won);
-        String reward = storyBattle && won ? Integer.toString(earnedReward) : "0";
+        String reward = storyBattle && won ? Integer.toString(story.earnedReward()) : "0";
         result.setResultDetails(outcome, local.getName(), Integer.toString(lines),
                 Integer.toString(local.getMaxCombo()), Integer.toString(local.getTotalDamage()), reward);
         result.setReturnButtonText(storyBattle ? "Story로" : WAITING_ROOM_BUTTON);
-        result.setRankedStatus(match instanceof OnlineMatchSession && network instanceof WebSocketNetworkClient
+        result.setRankedStatus(match instanceof OnlineMatchSession && online.isWebSocket()
                 ? rankStatusText(rankedSaveStatus) : "");
-        EncounterRun active = storyBattle ? progress.getActiveRun() : null;
+        EncounterRun active = storyBattle ? story.activeRun() : null;
         int storyLevel = active == null ? 0 : DifficultyProfileCatalog.forEncounter(active.getMonster()).getLevel();
         result.setStoryActions(storyBattle, won && storyLevel < 9, won ? storyBadge(storyLevel) : "");
-        result.setStoryDialogue(storyBattle ? resultDialogue : Collections.emptyList());
+        result.setStoryDialogue(storyBattle ? story.resultDialogue() : Collections.emptyList());
     }
 
     private static String matchOutcome(String winnerId, boolean won) {
@@ -928,11 +852,9 @@ public final class SeongeunApplication implements AutoCloseable {
 
     private void togglePause() {
         ScreenRouter.requireEdt();
-        if (localGame != null && LOCAL_GAME.equals(currentScreen)) {
-            if (localGame.isPaused()) localGame.resume(); else localGame.pause();
-            renderLocal();
-        } else if (tutorial != null && LOCAL_GAME.equals(currentScreen)) {
-            if (tutorial.isPaused()) tutorial.resume(); else tutorial.pause();
+        PlaySession local = currentLocalSession();
+        if (local != null && LOCAL_GAME.equals(currentScreen)) {
+            if (local.isPaused()) local.resume(); else local.pause();
             renderLocal();
         } else if (match != null && BATTLE_SCREEN.equals(currentScreen)
                 && match.getSnapshot().getCapabilities().canPause()) {
@@ -988,7 +910,7 @@ public final class SeongeunApplication implements AutoCloseable {
         else if (SIGN_UP.equals(currentScreen)) cancelSignUp();
         else if (BATTLE_SCREEN.equals(currentScreen) || LOCAL_GAME.equals(currentScreen)) backFromGame();
         else if (RESULT_SCREEN.equals(currentScreen)) returnFromResult();
-        else if (WAITING_ROOM.equals(currentScreen)) leaveRoom();
+        else if (WAITING_ROOM.equals(currentScreen)) online.leaveRoom();
         else if (ROOM_LIST.equals(currentScreen)) leaveOnlineLobby();
         else if (SETTINGS_SCREEN.equals(currentScreen) || LEADERBOARD_SCREEN.equals(currentScreen)
                 || STORY_STAGE.equals(currentScreen) || LOCAL_MODE.equals(currentScreen)
@@ -1006,7 +928,7 @@ public final class SeongeunApplication implements AutoCloseable {
         if (LOCAL_GAME.equals(currentScreen)) {
             String destination = tutorial != null ? tutorialReturnScreen : LOCAL_MODE;
             closeSession();
-            if (SETTINGS_SCREEN.equals(destination)) showSettings(); else show(destination);
+            showDestination(destination);
         } else if (BATTLE_SCREEN.equals(currentScreen)) {
             boolean returnToStory = storyBattle;
             if (match != null && match.getSnapshot().getCapabilities().canLeave()) match.leave();
@@ -1034,17 +956,14 @@ public final class SeongeunApplication implements AutoCloseable {
         } else if (tutorial != null) {
             String destination = tutorialReturnScreen;
             closeSession();
-            if (SETTINGS_SCREEN.equals(destination)) showSettings(); else show(destination);
+            showDestination(destination);
         } else if (match instanceof OnlineMatchSession) {
             if (match.getSnapshot().getPhase() == SessionPhase.FAILED) {
                 closeSession();
                 show(ROOM_LIST);
                 return;
             }
-            onlineResultReturned = true;
-            if (roomState != null) show(WAITING_ROOM);
-            else show(ROOM_LIST);
-            sendRoomCommand(RoomCommand.getRoomState());
+            online.returnFromResult();
         } else {
             closeSession();
             show(LOCAL_MODE);
@@ -1052,16 +971,15 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private void retryStory() {
-        if (!storyBattle || progress.getActiveRun() == null) return;
-        String encounter = progress.getActiveRun().getEncounterId();
-        for (int i = 0; i < stages.getStages().size(); i++)
-            for (MonsterSpec monster : stages.getStages().get(i).getEncounters())
-                if (monster.getId().equals(encounter)) { startStory(i, encounter); return; }
+        EncounterRun run = story.activeRun();
+        if (!storyBattle || run == null) return;
+        int stageIndex = stages.getStages().indexOf(stages.getStage(run.getStageId()));
+        if (stageIndex >= 0) startStory(stageIndex, run.getEncounterId());
     }
 
     private void startNextStory() {
-        if (!storyBattle || progress.getActiveRun() == null) return;
-        String encounter = progress.getActiveRun().getEncounterId();
+        if (!storyBattle || story.activeRun() == null) return;
+        String encounter = story.activeRun().getEncounterId();
         boolean found = false;
         for (int i = 0; i < stages.getStages().size(); i++)
             for (MonsterSpec monster : stages.getStages().get(i).getEncounters()) {
@@ -1072,243 +990,56 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private void openOnline() {
-        if (auth == null || rankedConfig == null) {
+        if (!accounts.available() || rankedConfig == null) {
             message("온라인 설정이 없습니다. 공개 설정을 포함한 게임 패키지로 실행하세요."); return;
         }
-        if (accountSession == null) {
+        if (accounts.session() == null) {
             openLogin(LOBBY_SCREEN, PostLoginDestination.ONLINE_BATTLE);
             return;
         }
-        openOnline(new ConnectionOptions(rankedConfig.getServerUri(), accountSession.getAccessToken()));
-    }
-
-    private void loginOnline() {
-        if (auth == null || authBusy) return;
-        final String username = login.getUsername();
-        final char[] password = login.getPassword();
-        login.clearPassword();
-        final boolean legacyEmail = username.contains("@");
-        if (!validateLoginInput(username, password, legacyEmail)) return;
-        final String accountLabel = legacyEmail ? username : UsernameIdentity.normalize(username);
-        final long epoch = beginAuthRequest();
-        login.setBusy(true); login.setStatus("로그인 중...");
-        new javax.swing.SwingWorker<AuthSession, Void>() {
-            @Override protected AuthSession doInBackground() throws Exception {
-                try { return legacyEmail ? auth.signIn(username, new String(password))
-                        : auth.signInUsername(username, new String(password)); }
-                finally { java.util.Arrays.fill(password, '\0'); }
-            }
-            @Override protected void done() { finishLogin(this, epoch, accountLabel); }
-        }.execute();
-    }
-
-    /** 입력이 잘못되면 비밀번호 배열을 지우고 안내를 띄운 뒤 false를 돌려준다. */
-    private boolean validateLoginInput(String username, char[] password, boolean legacyEmail) {
-        if (password.length == 0 || (legacyEmail && (username.length() > 254 || username.indexOf('@') < 1))) {
-            java.util.Arrays.fill(password, '\0'); login.setStatus("아이디와 비밀번호를 입력하세요."); return false;
-        }
-        if (legacyEmail) return true;
-        try {
-            UsernameIdentity.normalize(username);
-            return true;
-        } catch (IllegalArgumentException invalid) {
-            java.util.Arrays.fill(password, '\0');
-            login.setStatus(USERNAME_RULE); return false;
-        }
-    }
-
-    /** 새 인증 요청을 시작하며 이전 계정의 온라인 연결과 순위 정보를 정리한다. */
-    private long beginAuthRequest() {
-        final long epoch = ++authEpoch;
-        if (network instanceof WebSocketNetworkClient) closeSession();
-        accountSession = null; clearLeaderboardForIdentityChange(); setAccountStatus(LOCAL_PLAY_STATUS);
-        authBusy = true;
-        return epoch;
-    }
-
-    private void finishLogin(javax.swing.SwingWorker<AuthSession, Void> worker, long epoch, String accountLabel) {
-        completedAuthRequests++;
-        if (closed || epoch != authEpoch || !LOGIN_SCREEN.equals(currentScreen)) {
-            try { discardStaleAuthSession(worker.get()); }
-            catch (Exception ignored) { /* No session to discard. */ }
-            return;
-        }
-        authBusy = false; login.setBusy(false);
-        try {
-            accountSession = worker.get();
-            login.setStatus("온라인 로그인 완료");
-            setAccountStatus(LOGIN_COMPLETE_PREFIX + accountLabel);
-            resumeAfterLogin();
-        } catch (Exception failed) { accountSession = null; login.setStatus("로그인 실패 · 계정 또는 서버 연결을 확인하세요."); }
-    }
-
-    private void registerOnline() {
-        if (auth == null || authBusy) return;
-        final String username = signUp.getUsername();
-        final char[] password = signUp.getPassword();
-        char[] confirmation = signUp.getPasswordConfirmation();
-        boolean matches = java.util.Arrays.equals(password, confirmation);
-        java.util.Arrays.fill(confirmation, '\0'); signUp.clearPasswords();
-        try { UsernameIdentity.normalize(username); }
-        catch (IllegalArgumentException invalid) {
-            java.util.Arrays.fill(password, '\0');
-            message(USERNAME_RULE); return;
-        }
-        if (password.length < 8 || !matches) {
-            java.util.Arrays.fill(password, '\0'); message("8자 이상 비밀번호와 확인란을 확인하세요."); return;
-        }
-        final long epoch = beginAuthRequest();
-        signUp.setBusy(true);
-        new javax.swing.SwingWorker<SignUpResult, Void>() {
-            @Override protected SignUpResult doInBackground() throws Exception {
-                try { return auth.signUpUsername(username, new String(password)); }
-                finally { java.util.Arrays.fill(password, '\0'); }
-            }
-            @Override protected void done() { finishRegistration(this, epoch, username); }
-        }.execute();
-    }
-
-    private void finishRegistration(javax.swing.SwingWorker<SignUpResult, Void> worker, long epoch, String username) {
-        completedAuthRequests++;
-        if (closed || epoch != authEpoch || !SIGN_UP.equals(currentScreen)) {
-            try { discardStaleAuthSession(worker.get().getSession()); }
-            catch (Exception ignored) { /* No session to discard. */ }
-            return;
-        }
-        authBusy = false; signUp.setBusy(false);
-        try {
-            SignUpResult registered = worker.get();
-            accountSession = registered.getSession();
-            if (accountSession == null) {
-                login.setStatus("가입은 접수됐지만 서버의 계정 확인 설정 때문에 로그인할 수 없습니다. 운영자에게 알려주세요.");
-                if (SIGN_UP.equals(currentScreen)) show(LOGIN_SCREEN);
-            } else {
-                setAccountStatus(LOGIN_COMPLETE_PREFIX + UsernameIdentity.normalize(username));
-                resumeAfterLogin();
-            }
-        } catch (Exception failed) { message("가입 실패 · 계정 정보 또는 서버 연결을 확인하세요."); }
-    }
-
-    private void refreshAccount() {
-        if (closed || authBusy || accountSession == null || auth == null) return;
-        if (accountSession.getExpiresAtEpochSecond() - System.currentTimeMillis() / 1000 > 120) return;
-        final long epoch = authEpoch;
-        authBusy = true;
-        settings.setAccountStatus(accountStatus, accountSession != null, auth != null, authBusy);
-        new javax.swing.SwingWorker<AuthSession, Void>() {
-            @Override protected AuthSession doInBackground() throws Exception { return auth.refresh(); }
-            @Override protected void done() { finishRefresh(this, epoch); }
-        }.execute();
-    }
-
-    private void finishRefresh(javax.swing.SwingWorker<AuthSession, Void> worker, long epoch) {
-        if (closed || epoch != authEpoch) return;
-        authBusy = false;
-        settings.setAccountStatus(accountStatus, accountSession != null, auth != null, authBusy);
-        try {
-            accountSession = worker.get();
-        } catch (Exception failed) {
-            reportRefreshFailure();
-            return;
-        }
-        if (network instanceof WebSocketNetworkClient && onlineConnected) {
-            try { refreshRequestId = network.refreshAuthentication(accountSession.getAccessToken()); }
-            catch (IllegalStateException disconnected) {
-                onlineConnected = false; roomList.setConnected(false);
-                battle.setFeedback("로그인 유지 · 대전 서버에 다시 연결하세요.");
-            }
-        }
-        if (rankingReloadPending && LEADERBOARD_SCREEN.equals(currentScreen)) {
-            rankingReloadPending = false;
-            loadLeaderboard();
-        }
-    }
-
-    /** 토큰이 이미 만료됐으면 계정을 내리고, 아직 유효하면 순위 재조회만 보류를 푼다. */
-    private void reportRefreshFailure() {
-        if (accountSession.getExpiresAtEpochSecond() <= System.currentTimeMillis() / 1000) {
-            accountSession = null;
-            clearLeaderboardForIdentityChange();
-        } else rankingReloadPending = false;
-        setAccountStatus("온라인 인증 갱신에 실패했습니다. 다시 로그인하세요.");
-        if (LEADERBOARD_SCREEN.equals(currentScreen))
-            leaderboard.setError("인증 갱신에 실패했습니다. 다시 로그인하거나 새로고침하세요.");
-        if (network instanceof WebSocketNetworkClient && BATTLE_SCREEN.equals(currentScreen))
-            battle.setFeedback("온라인 인증 갱신 실패 · 서버 연결을 확인하세요.");
+        openOnline(new ConnectionOptions(rankedConfig.getServerUri(), accounts.session().getAccessToken()));
     }
 
     private void signOutOnline() {
-        if (auth == null || authBusy) return;
+        if (!accounts.available() || accounts.busy()) return;
         if (BATTLE_SCREEN.equals(currentScreen) || LOCAL_GAME.equals(currentScreen)) {
             message("현재 게임을 마친 뒤 로그아웃하세요."); return;
         }
-        if (network instanceof WebSocketNetworkClient) closeSession();
-        final long epoch = ++authEpoch;
-        accountSession = null; clearLeaderboardForIdentityChange(); authBusy = true;
-        String returnScreen = SETTINGS_SCREEN.equals(currentScreen) ? SETTINGS_SCREEN : LOBBY_SCREEN;
-        setAccountStatus(LOCAL_PLAY_STATUS);
-        if (SETTINGS_SCREEN.equals(returnScreen)) showSettings(); else show(LOBBY_SCREEN);
-        new javax.swing.SwingWorker<Void, Void>() {
-            @Override protected Void doInBackground() throws Exception { auth.signOut(); return null; }
-            @Override protected void done() {
-                if (closed || epoch != authEpoch) return;
-                authBusy = false; login.setBusy(false);
-                setAccountStatus(accountStatus);
-                try { get(); } catch (Exception ignored) { login.setStatus("로그아웃 완료 · 서버 연결을 확인하세요."); }
+        accounts.signOut();
+    }
+
+    private void onAccountRefreshed(AuthSession session) {
+        if (online.isWebSocket() && online.connected()) {
+            try { refreshRequestId = online.refreshAuthentication(session.getAccessToken()); }
+            catch (IllegalStateException disconnected) {
+                online.markDisconnected();
+                battle.setFeedback("로그인 유지 · 대전 서버에 다시 연결하세요.");
             }
-        }.execute();
+        }
+        leaderboardFlow.afterAccountRefresh();
+    }
+
+    private void reportRefreshFailure(boolean expired) {
+        leaderboardFlow.refreshFailed(expired);
+        setAccountStatus("온라인 인증 갱신에 실패했습니다. 다시 로그인하세요.");
+        if (LEADERBOARD_SCREEN.equals(currentScreen))
+            leaderboard.setError("인증 갱신에 실패했습니다. 다시 로그인하거나 새로고침하세요.");
+        if (online.isWebSocket() && BATTLE_SCREEN.equals(currentScreen))
+            battle.setFeedback("온라인 인증 갱신 실패 · 서버 연결을 확인하세요.");
     }
 
     private void showLeaderboard() {
         if (BATTLE_SCREEN.equals(currentScreen) || LOCAL_GAME.equals(currentScreen)) {
             message("게임을 마친 뒤 랭킹을 확인하세요."); return;
         }
-        if (auth == null || rankedConfig == null) {
+        if (!accounts.available() || rankedConfig == null) {
             message("온라인 설정이 없습니다. 공개 설정을 포함한 게임 패키지로 실행하세요."); return;
         }
-        if (accountSession == null) {
+        if (accounts.session() == null) {
             openLogin(LOBBY_SCREEN, PostLoginDestination.LEADERBOARD);
             return;
         }
-        show(LEADERBOARD_SCREEN); loadLeaderboard();
-    }
-
-    private void clearLeaderboardForIdentityChange() {
-        rankingReloadPending = false;
-        leaderboard.setEntries(Collections.<LeaderboardEntry>emptyList());
-    }
-
-    private void loadLeaderboard() {
-        if (accountSession == null || rankedConfig == null) return;
-        if (rankingBusy) { rankingReloadPending = true; return; }
-        if (authBusy) { rankingReloadPending = true; return; }
-        // 곧 만료될 토큰으로 랭킹을 요청하면 401 이후 재시도만 남으므로 먼저 갱신한다.
-        if (accountSession.getExpiresAtEpochSecond() - System.currentTimeMillis() / 1000 <= 120) {
-            rankingReloadPending = true;
-            refreshAccount();
-            return;
-        }
-        // 화면을 떠난 동안 남은 대기 플래그는 새 조회를 중복시키지 않는다.
-        rankingReloadPending = false;
-        final AuthSession requestedAccount = accountSession;
-        rankingBusy = true; leaderboard.setBusy(true);
-        new javax.swing.SwingWorker<java.util.List<LeaderboardEntry>, Void>() {
-            @Override protected java.util.List<LeaderboardEntry> doInBackground() throws Exception {
-                return rankedConfig.createLeaderboardService().top100(requestedAccount.getAccessToken());
-            }
-            @Override protected void done() {
-                if (closed) return;
-                rankingBusy = false; leaderboard.setBusy(false);
-                if (rankingReloadPending || (accountSession != null
-                        && requestedAccount.getUserId().equals(accountSession.getUserId())
-                        && requestedAccount != accountSession)) {
-                    rankingReloadPending = false; loadLeaderboard(); return;
-                }
-                if (requestedAccount != accountSession) return;
-                try { leaderboard.setEntries(get()); }
-                catch (Exception failed) { leaderboard.setError("조회 실패 · 로그인 상태 또는 서버 연결을 확인하고 새로고침하세요."); }
-            }
-        }.execute();
+        show(LEADERBOARD_SCREEN); leaderboardFlow.load();
     }
 
     private static String rankStatusText(String status) {
@@ -1324,19 +1055,18 @@ public final class SeongeunApplication implements AutoCloseable {
 
     void openOnline(ConnectionOptions options, NetworkClient client) {
         closeSession();
-        roomList.setRooms(Collections.<RoomData>emptyList(), room -> joinRoom(room.getRoomName()));
-        roomList.setConnected(false);
+        online.prepareOpen();
         show(ROOM_LIST);
         connectOnline(options, client);
     }
 
     private void retryOnlineConnection() {
-        if (accountSession == null) {
+        if (accounts.session() == null) {
             openLogin(LOBBY_SCREEN, PostLoginDestination.ONLINE_BATTLE);
             return;
         }
         if (rankedConfig != null)
-            openOnline(new ConnectionOptions(rankedConfig.getServerUri(), accountSession.getAccessToken()));
+            openOnline(new ConnectionOptions(rankedConfig.getServerUri(), accounts.session().getAccessToken()));
         else roomList.setConnectionFailed("온라인 설정이 없습니다");
     }
 
@@ -1345,148 +1075,26 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     private void connectOnline(ConnectionOptions options, NetworkClient client) {
-        ScreenRouter.requireEdt();
-        if (closed) return;
-        if (match != null || network != null) closeSession();
-        network = client;
-        onlineConnected = false;
-        onlineResultReturned = false;
-        roomState = null;
-        acceptedOnlineMatchId = null;
-        pendingLeaveRequestId = 0;
-        installMatch(new OnlineMatchSession(newRunId(), client));
-        networkSubscription = client.subscribe(update -> SwingUtilities.invokeLater(() -> {
-            if (closed || network != client) return;
-            onNetworkUpdate(update);
-        }));
-        client.connect(options);
-    }
-
-    private void onNetworkUpdate(NetworkUpdate update) {
-        switch (update.getType()) {
-            case CONNECTED:
-                if (match instanceof OnlineMatchSession
-                        && match.getSnapshot().getPhase() == SessionPhase.FAILED) break;
-                onlineConnected = true;
-                roomList.setConnected(true);
-                break;
-            case RANKED_SAVE_STATUS:
-                onRankedSaveStatus(update);
-                break;
-            case CONNECTION_FAILED:
-            case ERROR:
-            case CLOSED:
-                onConnectionEnded(update.getReasonCode());
-                break;
-            case REQUEST_OUTCOME:
-                if (match instanceof OnlineMatchSession
-                        && match.getSnapshot().getPhase() == SessionPhase.FAILED) break;
-                onRequestOutcome(update.getRequestOutcome());
-                break;
-            default: break;
-        }
-    }
-
-    /** 화면에는 온라인 세션이 수락한 방과 경기 상태만 적용한다. */
-    private void applyOnlineSnapshot(SessionSnapshot snapshot) {
-        String approvedMatchId = snapshot.getMatchId();
-        if (!Objects.equals(acceptedOnlineMatchId, approvedMatchId)) {
-            acceptedOnlineMatchId = approvedMatchId;
-            if (approvedMatchId != null) {
-                onlineResultReturned = false;
-                rankedSaveStatus = "SAVE_PENDING";
-                result.setRankedStatus(network instanceof WebSocketNetworkClient
-                        ? rankStatusText(rankedSaveStatus) : "");
-            }
-        }
-        RoomState approvedRoom = snapshot.getRoomState();
-        if (approvedRoom == roomState || approvedRoom == null) return;
-        if (approvedRoom.getPhase() == RoomState.Phase.CLOSED && roomState == null) return;
-        if (approvedRoom.getPhase() == RoomState.Phase.CLOSED) {
-            pendingLeaveRequestId = 0;
-            requestedRoomName = null;
-        } else if (roomState != null && !roomState.getRoomId().equals(approvedRoom.getRoomId())) {
-            pendingLeaveRequestId = 0;
-        }
-        onRoomState(approvedRoom);
-    }
-
-    private void onRoomState(RoomState state) {
-        roomState = state;
-        if (roomState.getPhase() == RoomState.Phase.CLOSED) {
-            roomState = null;
-            requestedRoomName = null;
-            show(ROOM_LIST);
-            return;
-        }
-        renderRoom();
-        if (roomState.getPhase() == RoomState.Phase.WAITING
-                && (WAITING_ROOM.equals(currentScreen)
-                        || (ROOM_LIST.equals(currentScreen) && pendingLeaveRequestId == 0))) {
-            show(WAITING_ROOM);
-        }
+        online.connect(options, client);
     }
 
     private void onRankedSaveStatus(NetworkUpdate update) {
         if (match == null || !update.getMatchId().equals(match.getSnapshot().getMatchId())) return;
         rankedSaveStatus = update.getReasonCode();
         result.setRankedStatus(rankStatusText(rankedSaveStatus));
-        if ("SAVED".equals(rankedSaveStatus) && LEADERBOARD_SCREEN.equals(currentScreen)) loadLeaderboard();
-    }
-
-    /** 연결 종료 사유를 방 목록 안내로 바꾸고, 인증 만료면 계정을 내린다. */
-    private void onConnectionEnded(String reason) {
-        onlineConnected = false;
-        if ("SERVICE_UNAVAILABLE".equals(reason)) {
-            roomList.setConnectionFailed("대전 접수가 닫혀 있습니다");
-        } else if ("HANDSHAKE_FAILED".equals(reason)) {
-            roomList.setConnectionFailed("게임 서버 주소를 확인하세요");
-        } else if ("AUTH_INVALID".equals(reason)) {
-            authEpoch++;
-            accountSession = null;
-            clearLeaderboardForIdentityChange();
-            authBusy = false;
-            setAccountStatus("로그인이 만료되었습니다. 다시 로그인하세요.");
-            roomList.setConnectionFailed("로그인이 만료되었습니다");
-            roomList.setRetryLabel("다시 로그인");
-        } else {
-            roomList.setConnectionFailed(reason);
-        }
-        if (WAITING_ROOM.equals(currentScreen)) show(ROOM_LIST);
-        if (BATTLE_SCREEN.equals(currentScreen)) battle.setFeedback("서버 연결이 끊겼습니다 · 결과를 확인하세요.");
+        if ("SAVED".equals(rankedSaveStatus) && LEADERBOARD_SCREEN.equals(currentScreen)) leaderboardFlow.load();
     }
 
     private void onRequestOutcome(RequestOutcome outcome) {
         if (outcome.getRequestId() == refreshRequestId) {
             refreshRequestId = -1;
             if (!outcome.isAccepted()) {
-                accountSession = null;
-                clearLeaderboardForIdentityChange();
-                setAccountStatus("인증이 만료되었습니다. 온라인 계정에 다시 로그인하세요.");
+                accounts.rejectRefreshRequest();
             }
         }
         if (outcome.isAccepted()) return;
         if (BATTLE_SCREEN.equals(currentScreen)) battle.setFeedback("요청 거절 · " + outcome.getReasonCode());
         else message("요청 거절: " + outcome.getReasonCode());
-    }
-
-    private void renderRoom() {
-        if (roomState == null) return;
-        Map<String, Boolean> ready = roomState.getReadyByParticipantId();
-        String localId = roomState.getLocalParticipantId();
-        PlayerData local = new PlayerData(localId, 1, "기본형 캐릭터", ready.get(localId));
-        PlayerData opponent = null;
-        for (Map.Entry<String, Boolean> entry : ready.entrySet()) {
-            if (!entry.getKey().equals(localId)) {
-                opponent = new PlayerData(entry.getKey(), 1, "기본형 캐릭터", entry.getValue());
-                break;
-            }
-        }
-        waitingRoom.setRoom(new RoomData(requestedRoomName == null ? roomState.getRoomId() : requestedRoomName,
-                ready.size(), 2,
-                roomState.getPhase() == RoomState.Phase.WAITING ? "Waiting" : "Playing"));
-        waitingRoom.setRoomId(roomState.getRoomId());
-        waitingRoom.setPlayers(local, opponent);
     }
 
     private void createRoom() {
@@ -1497,14 +1105,7 @@ public final class SeongeunApplication implements AutoCloseable {
     }
 
     void createRoomWithName(String name) {
-        ScreenRouter.requireEdt();
-        if (name == null) return;
-        name = name.trim();
-        if (name.isEmpty()) { message("방 이름을 입력해주세요."); return; }
-        if (!onlineConnected || network == null) { message("서버에 먼저 연결하세요."); return; }
-        // 서버가 방 이름을 저장하지 않으므로 이 이름은 이 창의 제목에만 사용한다.
-        requestedRoomName = name;
-        sendRoomCommand(RoomCommand.createRoom(2));
+        online.createRoomWithName(name);
     }
 
     private void promptJoin() {
@@ -1513,39 +1114,11 @@ public final class SeongeunApplication implements AutoCloseable {
             return;
         }
         String roomId = JOptionPane.showInputDialog(frame, "입장할 방 번호를 입력하세요.");
-        if (roomId != null) joinRoom(roomId);
+        if (roomId != null) online.joinRoom(roomId);
     }
 
     void joinRoom(String roomId) {
-        if (!onlineConnected || network == null) { message("서버에 먼저 연결하세요."); return; }
-        if (roomId.trim().isEmpty()) { message("방 번호를 입력하세요."); return; }
-        requestedRoomName = null;
-        sendRoomCommand(RoomCommand.joinRoom(roomId.trim()));
-    }
-
-    private void showRoomId() {
-        message(roomState == null ? "아직 참가한 방이 없습니다." : "방 번호: " + roomState.getRoomId());
-    }
-
-    private void toggleReady() {
-        if (roomState == null || network == null) return;
-        if (roomState.getPhase() != RoomState.Phase.WAITING
-                && (match == null || match.getSnapshot().getPhase() != SessionPhase.FINISHED)) return;
-        boolean ready = roomState.getReadyByParticipantId().get(roomState.getLocalParticipantId());
-        sendRoomCommand(RoomCommand.setReady(!ready));
-    }
-
-    private void leaveRoom() {
-        if (roomState != null && match instanceof OnlineMatchSession)
-            pendingLeaveRequestId = match.leave();
-        requestedRoomName = null;
-        show(ROOM_LIST);
-    }
-
-    private void sendRoomCommand(RoomCommand command) {
-        if (network == null) return;
-        try { network.send(command); }
-        catch (IllegalStateException error) { message("서버 접속 상태를 확인하세요."); }
+        online.joinRoom(roomId);
     }
 
     private void message(String text) {
@@ -1560,32 +1133,23 @@ public final class SeongeunApplication implements AutoCloseable {
     /** 모달의 중첩 EDT 루프에서도 로컬 게임 시간이 흐르지 않도록 보호한다. */
     void withLocalGamePaused(Runnable dialog) {
         ScreenRouter.requireEdt();
-        LocalGameSession pausedGame = localGame != null && !localGame.isFinished()
-                && !localGame.isPaused() ? localGame : null;
-        TutorialSession pausedTutorial = tutorial != null && !tutorial.isFinished()
-                && !tutorial.isPaused() ? tutorial : null;
+        PlaySession pausedLocal = currentLocalSession();
+        if (pausedLocal != null && (pausedLocal.isFinished() || pausedLocal.isPaused())) pausedLocal = null;
         MatchSession pausedMatch = match instanceof LocalMatchSession
                 && match.getSnapshot().getPhase() == SessionPhase.RUNNING ? match : null;
-        if (pausedGame != null) pausedGame.pause();
-        if (pausedTutorial != null) pausedTutorial.pause();
-        if (pausedGame != null || pausedTutorial != null) localGravity.stop();
+        if (pausedLocal != null) { pausedLocal.pause(); localGravity.stop(); }
         if (pausedMatch != null) pausedMatch.requestPause(true);
         try {
             dialog.run();
         } finally {
-            if (!closed) resumeAfterDialog(pausedGame, pausedTutorial, pausedMatch);
+            if (!closed) resumeAfterDialog(pausedLocal, pausedMatch);
         }
     }
 
     /** 대화 상자 동안 세션이 바뀌거나 끝나지 않았을 때만 멈춘 게임을 다시 이어 간다. */
-    private void resumeAfterDialog(LocalGameSession pausedGame, TutorialSession pausedTutorial,
-                                   MatchSession pausedMatch) {
-        if (pausedGame != null && pausedGame == localGame && !pausedGame.isFinished()) {
-            pausedGame.resume();
-            renderLocal();
-        }
-        if (pausedTutorial != null && pausedTutorial == tutorial && !pausedTutorial.isFinished()) {
-            pausedTutorial.resume();
+    private void resumeAfterDialog(PlaySession pausedLocal, MatchSession pausedMatch) {
+        if (pausedLocal != null && pausedLocal == currentLocalSession() && !pausedLocal.isFinished()) {
+            pausedLocal.resume();
             renderLocal();
         }
         if (pausedMatch != null && pausedMatch == match
@@ -1606,17 +1170,11 @@ public final class SeongeunApplication implements AutoCloseable {
         if (resultDelay != null) { resultDelay.stop(); resultDelay = null; }
         localGravity.stop();
         if (matchSubscription != null) { matchSubscription.close(); matchSubscription = null; }
-        if (networkSubscription != null) { networkSubscription.close(); networkSubscription = null; }
+        online.closeSubscription();
         if (match != null) { match.close(); match = null; }
-        if (network != null) { network.close(); network = null; }
+        online.closeNetworkAndReset();
         if (localGame != null) { localGame.close(); localGame = null; }
         if (tutorial != null) { tutorial.close(); tutorial = null; }
-        roomState = null;
-        acceptedOnlineMatchId = null;
-        pendingLeaveRequestId = 0;
-        requestedRoomName = null;
-        onlineConnected = false;
-        onlineResultReturned = false;
         storyBattle = false;
         displayedBattleMatchId = null;
         resultPresentedMatchId = null;
@@ -1665,10 +1223,12 @@ public final class SeongeunApplication implements AutoCloseable {
         int viewWidth = frame.getContentPane().getWidth();
         int viewHeight = frame.getContentPane().getHeight();
         if (viewWidth < 1 || viewHeight < 1) return;
-        int oldWidth = lastViewWidth, oldHeight = lastViewHeight;
+        int oldWidth = lastViewWidth;
+        int oldHeight = lastViewHeight;
         lastViewWidth = viewWidth; lastViewHeight = viewHeight;
         if (Math.abs(viewWidth * 3 - viewHeight * 4) <= 8) return;
-        int targetWidth, targetHeight;
+        int targetWidth;
+        int targetHeight;
         if (oldWidth == 0 || Math.abs(viewWidth - oldWidth) >= Math.abs(viewHeight - oldHeight)) {
             targetWidth = viewWidth; targetHeight = Math.round(targetWidth * 0.75f);
         } else {
@@ -1694,9 +1254,7 @@ public final class SeongeunApplication implements AutoCloseable {
         ScreenRouter.requireEdt();
         if (closed) return;
         closeSession();
-        authRefresh.stop();
-        authEpoch++;
-        accountSession = null;
+        accounts.close();
         audio.close();
         clearSecrets(login);
         clearSecrets(signUp);
@@ -1706,17 +1264,16 @@ public final class SeongeunApplication implements AutoCloseable {
 
     String getCurrentScreen() { return currentScreen; }
     String getLastMessage() { return lastMessage; }
-    GameState getLocalState() { return localGame != null ? localGame.getPlayerState()
-            : tutorial != null ? tutorial.getPlayerState() : null; }
+    GameState getLocalState() { return currentLocalState(); }
     SessionSnapshot getMatchSnapshot() { return match == null ? null : match.getSnapshot(); }
-    RoomState getRoomState() { return roomState; }
-    boolean isOnlineConnected() { return onlineConnected; }
-    boolean isSignedIn() { return accountSession != null; }
-    int getCompletedAuthRequests() { return completedAuthRequests; }
+    RoomState getRoomState() { return online.roomState(); }
+    boolean isOnlineConnected() { return online.connected(); }
+    boolean isSignedIn() { return accounts.session() != null; }
+    int getCompletedAuthRequests() { return accounts.completedRequests(); }
     boolean isLocalGravityRunning() { return localGravity.isRunning(); }
     boolean isStoryClockRunning() { return match instanceof LocalMatchSession
             && ((LocalMatchSession) match).isGravityRunning(); }
-    CampaignProgress getCampaignProgress() { return progress.getCampaignProgress(); }
+    CampaignProgress getCampaignProgress() { return story.campaignProgress(); }
     JPanel getScreens() { return screens; }
     JMenuBar getMenu() { return menu; }
     PlayerSaveStore.Data getSaveData() { return saveData; }

@@ -24,9 +24,7 @@ public final class SnapshotContractTest {
                 next, -1, -1, 0);
         next.clear();
         check(display.getNextPieces().size() == 2, "Caller preview list cannot change game");
-        rejectUnsupported(new Runnable() {
-            public void run() { display.getNextPieces().clear(); }
-        });
+        rejectUnsupported(() -> display.getNextPieces().clear());
         GameState copy = CoreSnapshots.copyOf(display);
         check(copy != display && copy.getBoard() != display.getBoard()
                 && copy.getBoard().getCell(0, 0) == PieceType.Z
@@ -34,9 +32,7 @@ public final class SnapshotContractTest {
     }
 
     private static void realEngineStates() {
-        GameEngine engine = new GameEngine("player-17", new PieceGenerator() {
-            public PieceType nextPiece() { return PieceType.O; }
-        });
+        GameEngine engine = new GameEngine("player-17", () -> PieceType.O);
         long[] sequence = {0};
         compare(engine.getState(), CoreSnapshots.copyOf(engine.getState()));
         send(engine, GameAction.Type.START, sequence);
@@ -74,37 +70,37 @@ public final class SnapshotContractTest {
     }
 
     private static void invalidSnapshots() {
-        reject(new Runnable() { public void run() {
-            CoreSnapshots.board(9, 22, emptyCells());
-        }});
-        reject(new Runnable() { public void run() {
-            CoreSnapshots.board(10, 22, new PieceType[219]);
-        }});
-        reject(new Runnable() { public void run() {
+        reject(() -> CoreSnapshots.board(9, 22, emptyCells()));
+        reject(() -> CoreSnapshots.board(10, 22, new PieceType[219]));
+        reject(() -> {
             PieceType[] cells = emptyCells(); cells[3] = null;
             CoreSnapshots.board(10, 22, cells);
-        }});
+        });
         final BoardState board = CoreSnapshots.board(10, 22, emptyCells());
-        reject(new Runnable() { public void run() {
-            CoreSnapshots.game(" ", 0, 0, GameState.Status.READY, board,
+        reject(() -> CoreSnapshots.game(" ", 0, 0, GameState.Status.READY, board,
                     null, 0, 0, 0, false, PieceType.EMPTY, false,
-                    new ArrayList<PieceType>(), -1, -1, 0);
-        }});
-        reject(new Runnable() { public void run() {
-            CoreSnapshots.game("p", 0, 0, GameState.Status.RUNNING, board,
+                    new ArrayList<PieceType>(), -1, -1, 0));
+        reject(() -> CoreSnapshots.game("p", 0, 0, GameState.Status.RUNNING, board,
                     new Piece(PieceType.O), 4, 19, 0, false, PieceType.EMPTY, true,
-                    Arrays.asList(PieceType.I), -1, -1, 0);
-        }});
-        reject(new Runnable() { public void run() {
-            CoreSnapshots.game("p", 0, 0, GameState.Status.RUNNING, board,
+                    Arrays.asList(PieceType.I), -1, -1, 0));
+        reject(() -> CoreSnapshots.game("p", 0, 0, GameState.Status.RUNNING, board,
                     null, 0, 0, 0, false, PieceType.EMPTY, false,
-                    Arrays.asList(PieceType.I), -1, -1, 0);
-        }});
-        reject(new Runnable() { public void run() {
-            CoreSnapshots.game("p", 0, 0, GameState.Status.READY, board,
+                    Arrays.asList(PieceType.I), -1, -1, 0));
+        reject(() -> CoreSnapshots.game("p", 0, 0, GameState.Status.READY, board,
                     null, 0, 0, 0, false, PieceType.EMPTY, false,
-                    Arrays.asList(PieceType.GARBAGE), -1, -1, 0);
-        }});
+                    Arrays.asList(PieceType.GARBAGE), -1, -1, 0));
+        rejectMessage("Invalid game snapshot", () -> CoreSnapshots.game(" ", 0, 0,
+                GameState.Status.RUNNING, board, null, 0, 0, 0, false,
+                PieceType.EMPTY, false, Arrays.asList(PieceType.GARBAGE), -1, -1, 0));
+        rejectMessage("Invalid next piece", () -> CoreSnapshots.game("p", 0, 0,
+                GameState.Status.RUNNING, board, null, 0, 0, 0, false,
+                PieceType.EMPTY, false, Arrays.asList(PieceType.GARBAGE), -1, -1, 0));
+        rejectMessage("Active piece and spawn state disagree", () -> CoreSnapshots.game("p", 0, 0,
+                GameState.Status.RUNNING, board, null, 0, 0, 0, false,
+                PieceType.EMPTY, false, Arrays.asList(PieceType.I), -1, -1, 0));
+        rejectMessage("READY cannot contain an active piece", () -> CoreSnapshots.game("p", 0, 0,
+                GameState.Status.READY, board, new Piece(PieceType.O), 4, 0, 0, false,
+                PieceType.EMPTY, false, Arrays.asList(PieceType.I), -1, -1, 0));
     }
 
     private static PieceType[] emptyCells() {
@@ -139,6 +135,16 @@ public final class SnapshotContractTest {
         boolean rejected = false;
         try { action.run(); } catch (IllegalArgumentException expected) { rejected = true; }
         check(rejected, "Invalid snapshot rejected");
+    }
+
+    private static void rejectMessage(String message, Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException expected) {
+            check(message.equals(expected.getMessage()), "Snapshot rejection order: " + expected.getMessage());
+            return;
+        }
+        throw new AssertionError("Expected rejection: " + message);
     }
 
     private static void rejectUnsupported(Runnable action) {

@@ -3,7 +3,6 @@ package kr.ac.jbnu.se.tetris.ui.seongeun;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import javax.swing.SwingUtilities;
 import kr.ac.jbnu.se.tetris.ai.AIPlan;
@@ -71,7 +70,6 @@ public final class BattleLogRealEngineTest {
         } finally { session.close(); }
 
         System.out.println("distinct notifications: " + seen.size());
-        int shown = 0;
         for (String text : seen) System.out.println("  " + text);
 
         String attack = "(나|일반 몬스터) · \\d+줄 클리어( 퍼펙트!)?( · \\d+콤보)?( → .*)?";

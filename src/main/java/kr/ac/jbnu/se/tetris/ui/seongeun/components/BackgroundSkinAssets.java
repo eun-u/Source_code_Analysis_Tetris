@@ -6,11 +6,13 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 import javax.imageio.ImageIO;
-import kr.ac.jbnu.se.tetris.app.BackgroundSkin;
+import kr.ac.jbnu.se.tetris.character.BackgroundSkin;
 
 /** Optional bundled winter PNGs. Missing assets always fall back to the original scenery. */
 public final class BackgroundSkinAssets {
+    private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(BackgroundSkinAssets.class.getName());
     public static final String ROOT = "/ui/campus-rpg/skins/winter/";
+    private static final Object CACHE_LOCK = new Object();
     private static final Map<String, BufferedImage> CACHE = new HashMap<String, BufferedImage>();
     private static final String[] SCENES = { "lobby", "university", "graduation", "employment" };
 
@@ -24,21 +26,23 @@ public final class BackgroundSkinAssets {
         throw new IllegalArgumentException("Unknown skin scene: " + scene);
     }
 
-    public static synchronized BufferedImage image(BackgroundSkin skin, String scene) {
+    public static BufferedImage image(BackgroundSkin skin, String scene) {
         if (skin != BackgroundSkin.WINTER) return null;
         String path = resourcePath(scene);
-        if (CACHE.containsKey(path)) return CACHE.get(path);
-        BufferedImage image = null;
-        try (InputStream input = BackgroundSkinAssets.class.getResourceAsStream(path)) {
-            if (input != null) image = ImageIO.read(input);
-        } catch (IOException ex) {
-            System.err.println("Cannot load winter skin " + path + ": " + ex.getMessage());
+        synchronized (CACHE_LOCK) {
+            if (CACHE.containsKey(path)) return CACHE.get(path);
+            BufferedImage image = null;
+            try (InputStream input = BackgroundSkinAssets.class.getResourceAsStream(path)) {
+                if (input != null) image = ImageIO.read(input);
+            } catch (IOException ex) {
+                LOGGER.log(java.util.logging.Level.WARNING, () -> "Cannot load winter skin " + path + ": " + ex.getMessage());
+            }
+            CACHE.put(path, image);
+            return image;
         }
-        CACHE.put(path, image);
-        return image;
     }
 
-    /** Don't sell a pack whose four PNGs have not been installed. */
+    /** Don't sell a pack if any required scene image is missing. */
     public static boolean isWinterPackReady() {
         for (String scene : SCENES) if (image(BackgroundSkin.WINTER, scene) == null) return false;
         return true;

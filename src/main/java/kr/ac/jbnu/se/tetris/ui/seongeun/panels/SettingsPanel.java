@@ -8,7 +8,6 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.ActionListener;
 import java.util.function.Consumer;
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
@@ -147,9 +146,11 @@ public final class SettingsPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.compon
     public void setBackAction(ActionListener listener) { back.addActionListener(listener); }
     public void setAccountAction(ActionListener listener) { onlineAccount.addActionListener(listener); }
     public void setAccountStatus(String status, boolean signedIn, boolean available, boolean busy) {
-        String shortStatus = busy ? "계정 처리 중..." : signedIn
-                ? status.replaceFirst("^온라인 PvP 로그인 완료\\s*·\\s*", "접속: ")
-                : available ? status : "온라인 설정 없음 · 로컬 플레이 가능";
+        String shortStatus;
+        if (busy) shortStatus = "계정 처리 중...";
+        else if (signedIn) shortStatus = status.replaceFirst("^온라인 PvP 로그인 완료\\s*·\\s*", "접속: ");
+        else if (available) shortStatus = status;
+        else shortStatus = "온라인 설정 없음 · 로컬 플레이 가능";
         onlineAccountStatus.setText(shortStatus);
         onlineAccountStatus.setToolTipText(status);
         onlineAccountStatus.setForeground(signedIn ? UniversityPixelTheme.MINT : UniversityPixelTheme.TEXT_SUB);

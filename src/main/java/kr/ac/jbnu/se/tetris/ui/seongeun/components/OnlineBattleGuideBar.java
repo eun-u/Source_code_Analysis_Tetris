@@ -33,7 +33,8 @@ public final class OnlineBattleGuideBar extends JPanel {
 
     @Override protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
-        int w = getWidth(), h = getHeight();
+        int w = getWidth();
+        int h = getHeight();
         if (w < 100 || h < 30) return;
         Graphics2D g = (Graphics2D) graphics.create();
         try {

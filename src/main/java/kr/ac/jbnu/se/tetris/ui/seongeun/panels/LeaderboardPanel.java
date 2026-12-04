@@ -34,7 +34,8 @@ import kr.ac.jbnu.se.tetris.ui.seongeun.components.UniversityPixelTheme;
 // Ranked online list with real-time podium, not placeholder player data.
 public final class LeaderboardPanel extends ScenePanel {
     private static final String EMPTY_VIEW = "empty";
-    private final PixelButton back=new CampusBackButton("돌아가기"),reload=new PixelButton("새로고침");
+    private final PixelButton back=new CampusBackButton("돌아가기");
+    private final PixelButton reload=new PixelButton("새로고침");
     private final JLabel status=new JLabel("");
     private final CardLayout views=new CardLayout();
     private final JPanel body=new JPanel(views);
@@ -161,9 +162,14 @@ public final class LeaderboardPanel extends ScenePanel {
         empty.add(content);return empty;
     }
     private JPanel podiumCard(int place,LeaderboardEntry player){
-        Color color=place==1?CampusArt.GOLD:place==2?new Color(0x91B6D9):new Color(0xD99460);
+        Color color = new Color(0xD99460);
+        if (place == 1) color = CampusArt.GOLD;
+        else if (place == 2) color = new Color(0x91B6D9);
         CampusArt.Card card=CampusArt.card(new BorderLayout(6,6),color,10);
-        JLabel number=CampusArt.text(place==1?"★ 1위":place==2?"2위":"3위",21,CampusArt.NAVY);
+        String placeText = "3위";
+        if (place == 1) placeText = "★ 1위";
+        else if (place == 2) placeText = "2위";
+        JLabel number=CampusArt.text(placeText,21,CampusArt.NAVY);
         number.setHorizontalAlignment(SwingConstants.CENTER);card.add(number,BorderLayout.NORTH);
         String name=player==null?"—":player.getDisplayName();
         String score=player==null?"—":String.valueOf(player.getRating());

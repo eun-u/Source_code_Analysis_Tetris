@@ -114,14 +114,20 @@ public final class PlacementLog {
     public static final class Sample {
         private final BoardState board;
         private final Piece currentPiece;
-        private final int pieceX, pieceY;
+        private final int pieceX;
+        private final int pieceY;
         private final List<PieceType> nextPieces;
         private final PieceType holdPiece;
         private final boolean canHold;
         private final PieceType selectedPiece;
-        private final int selectedRotation, selectedX, selectedY;
-        private final boolean held, hardDropped;
-        private final int linesCleared, combo, startingBoardHeight;
+        private final int selectedRotation;
+        private final int selectedX;
+        private final int selectedY;
+        private final boolean held;
+        private final boolean hardDropped;
+        private final int linesCleared;
+        private final int combo;
+        private final int startingBoardHeight;
         private final boolean tSpin;
 
         private Sample(GameState start, GameEvent placed, boolean held, boolean hardDropped,

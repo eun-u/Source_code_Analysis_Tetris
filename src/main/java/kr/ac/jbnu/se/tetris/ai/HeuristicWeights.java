@@ -25,7 +25,7 @@ public final class HeuristicWeights {
     public HeuristicWeights(double line, double fourLineBonus, double aggregateHeight,
                             double maximumHeight, double holes, double bumpiness, double wells) {
         double[] values = { line, fourLineBonus, aggregateHeight, maximumHeight, holes, bumpiness, wells };
-        for (double value : values) if (Double.isNaN(value) || Double.isInfinite(value)) {
+        for (double value : values) if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("Heuristic weights must be finite");
         }
         this.line = line;

@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -23,7 +22,7 @@ public final class HeadlessTestRunner {
                     .forEach(path -> suites.add(sources.relativize(path).toString()
                             .replace(File.separatorChar, '.').replaceAll("\\.java$", "")));
         }
-        Collections.sort(suites);
+        suites.sort(null);
         if (suites.isEmpty()) throw new IllegalStateException("No headless test suites found");
         String dependencies = new String(Files.readAllBytes(root.resolve("target/runtime-classpath.txt")), StandardCharsets.UTF_8).trim();
         String cp = root.resolve("target/classes") + File.pathSeparator + root.resolve("target/test-classes")

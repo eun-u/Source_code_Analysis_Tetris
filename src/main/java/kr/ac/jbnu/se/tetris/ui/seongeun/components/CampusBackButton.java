@@ -29,7 +29,8 @@ public final class CampusBackButton extends PixelButton {
     @Override protected void paintComponent(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            int w = getWidth(), h = getHeight();
+            int w = getWidth();
+            int h = getHeight();
             if (w < 26 || h < 24) return;
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -42,7 +43,9 @@ public final class CampusBackButton extends PixelButton {
             g.fillRoundRect(1, 3, w - 2, h - 4, arc, arc);
             g.setColor(BROWN);
             g.fillRoundRect(0, down, w - 2, h - 4, arc, arc);
-            Color top = pressed ? new Color(0xF1DFCB) : rollover ? new Color(0xFFFCF2) : new Color(0xFFF9F0);
+            Color top = new Color(0xFFF9F0);
+            if (pressed) top = new Color(0xF1DFCB);
+            else if (rollover) top = new Color(0xFFFCF2);
             Color bottom = pressed ? new Color(0xE9D8C3) : new Color(0xF9EFE1);
             g.setPaint(new GradientPaint(0, down + 3, top, 0, h - 7 + down, bottom));
             g.fillRoundRect(3, down + 3, w - 8, h - 10, Math.max(9, arc - 3), Math.max(9, arc - 3));

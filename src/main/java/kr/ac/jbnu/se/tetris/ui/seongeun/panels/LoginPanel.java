@@ -18,8 +18,8 @@ public class LoginPanel extends kr.ac.jbnu.se.tetris.ui.seongeun.components.Scen
     private final GameButton onlineLoginButton = new GameButton("온라인 로그인");
     private final PixelButton backButton = new PixelButton("취소");
     private final JLabel status = new JLabel();
-    private JPanel localCard;
-    private JPanel columns;
+    private final JPanel localCard;
+    private final JPanel columns;
 
     public LoginPanel() {
         setLayout(new BorderLayout(0, 12));

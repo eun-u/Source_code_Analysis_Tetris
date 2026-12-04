@@ -264,8 +264,9 @@ final class WireSnapshots {
         for (int y = 0; y < 22; y++) {
             for (int x = 0; x < 10; x++) {
                 PieceType cell = board.getCell(x, y);
-                cells.append(cell == PieceType.EMPTY ? '.' : cell == PieceType.GARBAGE ? '#'
-                        : cell.name().charAt(0));
+                if (cell == PieceType.EMPTY) cells.append('.');
+                else if (cell == PieceType.GARBAGE) cells.append('#');
+                else cells.append(cell.name().charAt(0));
             }
         }
         return cells.toString();

@@ -13,6 +13,6 @@ public final class HPManager {
         if (maxHp <= 0 || currentHp < 0 || currentHp > maxHp || healing < 0) {
             throw new IllegalArgumentException("Invalid HP or healing");
         }
-        return (int) Math.min((long) maxHp, (long) currentHp + healing);
+        return (int) Math.min(maxHp, (long) currentHp + healing);
     }
 }

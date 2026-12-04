@@ -37,9 +37,9 @@ public class ResultPanel extends ScenePanel {
     private static final String RESULT_DEFEAT = "DEFEAT";
 
     private final JLabel resultLabel = new FancyTitle();
-    private JLabel logo;
-    private JPanel content;
-    private JPanel buttons;
+    private final JLabel logo;
+    private final JPanel content;
+    private final JPanel buttons;
     private final JLabel playerNameLabel = new JLabel("PLAYER", SwingConstants.CENTER);
     private final JLabel lineLabel = number();
     private final JLabel comboLabel = number();
@@ -194,12 +194,14 @@ public class ResultPanel extends ScenePanel {
             try{
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                int w=getWidth(),h=getHeight();
+                int w=getWidth();
+                int h=getHeight();
                 String title=getText();if(title==null)return;
                 Font font=UniversityPixelTheme.font(Math.min(76,Math.max(34,Math.min(w/12,(h-20)*3/4))),Font.BOLD);
                 java.awt.font.GlyphVector glyph=font.createGlyphVector(g.getFontRenderContext(),title);
                 Rectangle bounds=glyph.getPixelBounds(g.getFontRenderContext(),0,0);
-                float x=(w-bounds.width)/2f-bounds.x,y=(h-bounds.height)/2f-bounds.y;
+                float x=(w-bounds.width)/2f-bounds.x;
+                float y=(h-bounds.height)/2f-bounds.y;
                 Shape shape=glyph.getOutline(x,y);
                 g.setColor(new Color(0x102443));g.setStroke(new BasicStroke(12f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
                 g.draw(shape);
@@ -235,9 +237,21 @@ public class ResultPanel extends ScenePanel {
     public void setResultDetails(String result,String playerName,String line,String maxCombo,String damage,String reward){
         victory = RESULT_VICTORY.equals(result) || "COMPLETE".equals(result);
         boolean loss = RESULT_DEFEAT.equals(result) || "GAME OVER".equals(result) || "CONNECTION LOST".equals(result);
-        resultLabel.setText(victory ? RESULT_VICTORY : loss ? RESULT_DEFEAT : result);
-        resultLabel.setForeground(victory?new Color(0x15C8CB):loss?new Color(0xA9BEDA):CampusArt.GOLD);
-        flavor.setText(victory?"플레이어: 휴...이번 학기는 살았다...":loss?"플레이어: 아... 재수강은 피하고 싶었는데...":"플레이어: 다음 도전을 준비하자!");
+        String label = result;
+        Color labelColor = CampusArt.GOLD;
+        String flavorText = "플레이어: 다음 도전을 준비하자!";
+        if (victory) {
+            label = RESULT_VICTORY;
+            labelColor = new Color(0x15C8CB);
+            flavorText = "플레이어: 휴...이번 학기는 살았다...";
+        } else if (loss) {
+            label = RESULT_DEFEAT;
+            labelColor = new Color(0xA9BEDA);
+            flavorText = "플레이어: 아... 재수강은 피하고 싶었는데...";
+        }
+        resultLabel.setText(label);
+        resultLabel.setForeground(labelColor);
+        flavor.setText(flavorText);
         playerNameLabel.setText(playerName==null?"PLAYER":playerName);
         targets=new String[]{line,maxCombo,damage,reward};
         countStartedAt=System.currentTimeMillis();refreshCount();countTimer.restart();repaint();
@@ -258,11 +272,14 @@ public class ResultPanel extends ScenePanel {
         if(!victory || countStartedAt==0)return;
         Graphics2D g=(Graphics2D)graphics.create();
         try{
-            int w=getWidth(),h=getHeight();long age=System.currentTimeMillis()-countStartedAt;
+            int w=getWidth();
+            int h=getHeight();
+            long age=System.currentTimeMillis()-countStartedAt;
             Color[] colors={CampusArt.GOLD,CampusArt.GREEN,new Color(0x35DAED),new Color(0xF67E8C)};
             for(int i=0;i<35;i++){
                 float t=((age+i*103)%3300)/3300f;
-                int x=Math.floorMod(i*197+17,Math.max(1,w));int y=(int)(-15+t*(h+30));
+                int x=Math.floorMod(i*197+17,Math.max(1,w));
+                int y=(int)(-15+t*(h+30));
                 g.setColor(colors[i%colors.length]);g.fillOval(x,y,4+i%5,4+i%5);
             }
         }finally{g.dispose();}

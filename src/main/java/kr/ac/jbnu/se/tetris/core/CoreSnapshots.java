@@ -7,8 +7,8 @@ public final class CoreSnapshots {
     private CoreSnapshots() { }
 
     public static BoardState board(int width, int height, PieceType[] cells) {
-        return board(width, height, cells, new long[cells == null ? 0 : cells.length],
-                new String[cells == null ? 0 : cells.length]);
+        int count = cells == null ? 0 : cells.length;
+        return board(width, height, cells, new long[count], new String[count]);
     }
 
     public static BoardState board(int width, int height, PieceType[] cells,
@@ -49,10 +49,9 @@ public final class CoreSnapshots {
             BoardState board, Piece activePiece, int pieceX, int pieceY, int linesCleared,
             boolean awaitingSpawn, PieceType holdPiece, boolean canHold, List<PieceType> nextPieces,
             int ghostY, int combo, int pendingGarbageLines, String holdItemId, int holdOreCellIndex) {
-        if (!isValidActor(actorId) || version < 0 || tick < 0 || status == null || !isStandardBoard(board)
-                || linesCleared < 0 || holdPiece == null || holdPiece == PieceType.GARBAGE || nextPieces == null
-                || nextPieces.size() > 3 || ghostY < -1 || ghostY >= 22 || combo < -1
-                || pendingGarbageLines < 0 || !isValidHoldOre(holdItemId, holdOreCellIndex)) {
+        if (invalidGameIdentity(actorId, version, tick, status, board, linesCleared)
+                || invalidHoldAndPreview(holdPiece, nextPieces, ghostY, combo,
+                        pendingGarbageLines, holdItemId, holdOreCellIndex)) {
             throw new IllegalArgumentException("Invalid game snapshot");
         }
         for (PieceType next : nextPieces) {
@@ -73,18 +72,25 @@ public final class CoreSnapshots {
                 pendingGarbageLines, holdItemId, holdOreCellIndex);
     }
 
+    private static boolean invalidGameIdentity(String actorId, long version, long tick,
+            GameState.Status status, BoardState board, int linesCleared) {
+        return !isValidActor(actorId) || version < 0 || tick < 0 || status == null
+                || !isStandardBoard(board) || linesCleared < 0;
+    }
+
+    private static boolean invalidHoldAndPreview(PieceType holdPiece, List<PieceType> nextPieces,
+            int ghostY, int combo, int pendingGarbageLines, String holdItemId, int holdOreCellIndex) {
+        return holdPiece == null || holdPiece == PieceType.GARBAGE || nextPieces == null
+                || nextPieces.size() > 3 || ghostY < -1 || ghostY >= 22 || combo < -1
+                || pendingGarbageLines < 0 || !Piece.isValidOreCell(holdItemId, holdOreCellIndex);
+    }
+
     private static boolean isValidActor(String actorId) {
         return actorId != null && !actorId.trim().isEmpty() && actorId.length() <= 128;
     }
 
     private static boolean isStandardBoard(BoardState board) {
         return board != null && board.getWidth() == 10 && board.getHeight() == 22;
-    }
-
-    /** 보관 블록의 광석 칸은 아이템이 있을 때만 0~3, 없으면 -1이어야 한다. */
-    private static boolean isValidHoldOre(String holdItemId, int holdOreCellIndex) {
-        if (holdItemId == null) return holdOreCellIndex == -1;
-        return holdOreCellIndex >= 0 && holdOreCellIndex <= 3;
     }
 
     /** 진행 중인 사본의 활성 블록은 보드와 겹치지 않고 Ghost 위치가 실제 낙하 위치와 같아야 한다. */

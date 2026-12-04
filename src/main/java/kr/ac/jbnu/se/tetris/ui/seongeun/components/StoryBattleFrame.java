@@ -26,8 +26,10 @@ public final class StoryBattleFrame {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int x = board.x - 11, y = board.y - 11;
-            int w = board.width + 22, h = board.height + 22;
+            int x = board.x - 11;
+            int y = board.y - 11;
+            int w = board.width + 22;
+            int h = board.height + 22;
             g.setColor(new Color(0, 0, 0, 67));
             g.fillRoundRect(x + 3, y + 8, w, h, 23, 23);
             g.setColor(EDGE);
@@ -40,7 +42,8 @@ public final class StoryBattleFrame {
             g.fillRoundRect(x + 9, y + 9, w - 18, h - 18, 9, 9);
 
             int labelWidth = Math.max(98, Math.min(160, board.width - 10));
-            int labelHeight = 37, labelX = board.x + (board.width - labelWidth) / 2;
+            int labelHeight = 37;
+            int labelX = board.x + (board.width - labelWidth) / 2;
             int labelY = y - 26;
             g.setColor(new Color(0, 0, 0, 53));
             g.fillRoundRect(labelX + 2, labelY + 4, labelWidth, labelHeight, 19, 19);
@@ -96,9 +99,12 @@ public final class StoryBattleFrame {
             g.setColor(new Color(0xADCEAB));
             g.drawRoundRect(9, 9, width - 19, height - 19, 14, 14);
             // Star accent is deliberately a vector: no external PNG dependency.
-            int cx = 26, cy = Math.max(24, Math.min(48, (height - 64) / 2 + 17));
-            int outer = 12, inner = 6;
-            int[] xs = new int[10], ys = new int[10];
+            int cx = 26;
+            int cy = Math.max(24, Math.min(48, (height - 64) / 2 + 17));
+            int outer = 12;
+            int inner = 6;
+            int[] xs = new int[10];
+            int[] ys = new int[10];
             for (int i = 0; i < 10; i++) {
                 double angle = -Math.PI / 2 + Math.PI * i / 5;
                 int radius = (i % 2 == 0) ? outer : inner;

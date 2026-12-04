@@ -84,7 +84,7 @@ public final class HeuristicStrategyTest {
             ActionResult result = engine.dispatch(new GameAction(plan.getActions().get(i), "local", n++));
             check(result.isAccepted(), "HOLD branch path rejected: " + result.getReason());
         }
-        check(engine.dispatch(new GameAction(GameAction.Type.PAUSE, "local", n++)).isAccepted(), "Pause");
+        check(engine.dispatch(new GameAction(GameAction.Type.PAUSE, "local", n)).isAccepted(), "Pause");
         check(strategy.plan(engine.getState()).getActions().isEmpty(), "PAUSED has no plan");
     }
 

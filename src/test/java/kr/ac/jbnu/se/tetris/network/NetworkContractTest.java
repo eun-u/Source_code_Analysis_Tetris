@@ -14,9 +14,7 @@ public final class NetworkContractTest {
     public static void main(String[] args) {
         FakeNetworkClient fake = new FakeNetworkClient();
         final List<NetworkUpdate> seen = new ArrayList<NetworkUpdate>();
-        NetworkSubscription subscription = fake.subscribe(new NetworkListener() {
-            @Override public void onUpdate(NetworkUpdate update) { seen.add(update); }
-        });
+        NetworkSubscription subscription = fake.subscribe(seen::add);
         long early = fake.send(RoomCommand.createRoom(2));
         fake.drain();
         check(outcome(seen, early).getReasonCode().equals("NOT_CONNECTED")
@@ -39,9 +37,7 @@ public final class NetworkContractTest {
         fake.emit(NetworkUpdate.roomState(room(1)));
         fake.drain();
         final List<NetworkUpdate> replay = new ArrayList<NetworkUpdate>();
-        NetworkSubscription late = fake.subscribe(new NetworkListener() {
-            @Override public void onUpdate(NetworkUpdate update) { replay.add(update); }
-        });
+        NetworkSubscription late = fake.subscribe(replay::add);
         check(replay.size() == 2 && replay.get(0).getType() == NetworkUpdate.Type.CONNECTED
                 && replay.get(1).getRoomState().getRoomVersion() == 1,
                 "늦은 구독자의 접속 및 현재 방 상태 재생");

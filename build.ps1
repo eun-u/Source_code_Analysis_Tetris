@@ -28,8 +28,6 @@ function Find-Jdk {
             $candidates += @(Get-ChildItem -LiteralPath $base -Directory | ForEach-Object FullName)
         }
     }
-    # 기존 검증용 로컬 JDK 탐색 및 다운로드·설치 제외
-    $candidates += Join-Path $env:TEMP 'codex-tetris-baseline-jdk8\jdk8u504-b01'
     foreach ($candidate in $candidates) {
         if (Test-Path -LiteralPath (Join-Path $candidate 'bin\javac.exe')) { return $candidate }
     }

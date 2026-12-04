@@ -5,11 +5,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import kr.ac.jbnu.se.tetris.battle.BattleEvent;
 import kr.ac.jbnu.se.tetris.battle.BattleState;
 import kr.ac.jbnu.se.tetris.core.PlayerIntent;
 import kr.ac.jbnu.se.tetris.network.NetworkClient;
-import kr.ac.jbnu.se.tetris.network.NetworkListener;
 import kr.ac.jbnu.se.tetris.network.NetworkSubscription;
 import kr.ac.jbnu.se.tetris.network.NetworkUpdate;
 import kr.ac.jbnu.se.tetris.network.RequestOutcome;
@@ -41,9 +41,7 @@ public final class OnlineMatchSession implements MatchSession {
         }
         this.sessionId = sessionId;
         this.network = network;
-        this.networkSubscription = network.subscribe(new NetworkListener() {
-            @Override public void onUpdate(NetworkUpdate update) { receive(update); }
-        });
+        this.networkSubscription = network.subscribe(this::receive);
     }
 
     @Override public synchronized SessionSnapshot getSnapshot() { return snapshot(); }
@@ -84,12 +82,10 @@ public final class OnlineMatchSession implements MatchSession {
         final Observer observer = new Observer(listener);
         observers.add(observer);
         observer.deliver(new SessionUpdate(snapshot(), Collections.<BattleEvent>emptyList(), null));
-        return new Subscription() {
-            @Override public void close() {
-                synchronized (OnlineMatchSession.this) {
-                    observer.active = false;
-                    observers.remove(observer);
-                }
+        return () -> {
+            synchronized (this) {
+                observer.active = false;
+                observers.remove(observer);
             }
         };
     }
@@ -240,19 +236,17 @@ public final class OnlineMatchSession implements MatchSession {
     }
 
     private void send(long localId, PlayerIntent intent) {
-        try {
-            sending = true;
-            long networkId = network.send(intent);
-            track(localId, networkId);
-        } catch (RuntimeException error) {
-            reject(localId, "NETWORK_SEND_FAILED");
-        } finally { sending = false; }
+        send(localId, () -> network.send(intent));
     }
 
     private void send(long localId, RoomCommand command) {
+        send(localId, () -> network.send(command));
+    }
+
+    private void send(long localId, LongSupplier request) {
         try {
             sending = true;
-            long networkId = network.send(command);
+            long networkId = request.getAsLong();
             track(localId, networkId);
         } catch (RuntimeException error) {
             reject(localId, "NETWORK_SEND_FAILED");

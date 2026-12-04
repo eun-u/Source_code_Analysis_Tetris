@@ -1,9 +1,10 @@
-package kr.ac.jbnu.se.tetris.network;
+package kr.ac.jbnu.se.tetris.ranking;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,8 +15,8 @@ import kr.ac.jbnu.se.tetris.auth.AuthService;
 import kr.ac.jbnu.se.tetris.auth.FirebaseAuthService;
 import kr.ac.jbnu.se.tetris.auth.SupabaseAuthService;
 import kr.ac.jbnu.se.tetris.firebase.FirebaseConfig;
-import kr.ac.jbnu.se.tetris.ranking.LeaderboardService;
 import kr.ac.jbnu.se.tetris.supabase.SupabaseConfig;
+import kr.ac.jbnu.se.tetris.network.ConnectionOptions;
 
 /** Public online endpoints and publishable Auth keys. Never stores account tokens. */
 public final class RankedOnlineConfig {
@@ -125,10 +126,15 @@ public final class RankedOnlineConfig {
             CodeSource source = RankedOnlineConfig.class.getProtectionDomain().getCodeSource();
             if (source != null && source.getLocation() != null) {
                 Path code = Paths.get(source.getLocation().toURI()).toAbsolutePath();
-                Path sibling = code.getParent().resolve("tetris-client.properties");
-                if (Files.isRegularFile(sibling)) return sibling;
+                Path parent = code.getParent();
+                if (parent != null) {
+                    Path sibling = parent.resolve("tetris-client.properties");
+                    if (Files.isRegularFile(sibling)) return sibling;
+                }
             }
-        } catch (Exception ignored) { /* 설정이 없으면 로컬 게임으로 진입한다. */ }
+        } catch (URISyntaxException | RuntimeException ignored) {
+            /* Unavailable code location keeps the local configuration fallback. */
+        }
         return cwd;
     }
 

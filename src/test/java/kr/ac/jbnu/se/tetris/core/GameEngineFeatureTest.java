@@ -208,7 +208,7 @@ public final class GameEngineFeatureTest {
     }
 
     private static PieceGenerator constant(final PieceType piece) {
-        return new PieceGenerator() { public PieceType nextPiece() { return piece; } };
+        return () -> piece;
     }
 
     private static PieceGenerator sequence(final PieceType... pieces) {

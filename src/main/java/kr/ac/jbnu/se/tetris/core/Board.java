@@ -57,18 +57,33 @@ public final class Board {
         itemIds[index] = null;
     }
 
-    private void copyCell(int dx, int dy, int sx, int sy) {
-        int destination = dy * WIDTH + dx;
-        int source = sy * WIDTH + sx;
-        cells[destination] = cells[source];
-        origins[destination] = origins[source];
-        itemIds[destination] = itemIds[source];
+    private void copyRow(int destinationRow, int sourceRow) {
+        int destination = destinationRow * WIDTH;
+        int source = sourceRow * WIDTH;
+        System.arraycopy(cells, source, cells, destination, WIDTH);
+        System.arraycopy(origins, source, origins, destination, WIDTH);
+        System.arraycopy(itemIds, source, itemIds, destination, WIDTH);
+    }
+
+    private void fillRow(int row, PieceType type) {
+        int start = row * WIDTH;
+        Arrays.fill(cells, start, start + WIDTH, type);
+        Arrays.fill(origins, start, start + WIDTH, 0);
+        Arrays.fill(itemIds, start, start + WIDTH, null);
+    }
+
+    private boolean isFullRow(int row) {
+        for (int x = 0; x < WIDTH; x++) {
+            if (getCell(x, row) == PieceType.EMPTY) return false;
+        }
+        return true;
     }
 
     void place(Piece piece, int originX, int originY) {
         if (!canPlace(piece, originX, originY)) throw new IllegalStateException("Invalid piece placement");
         for (int i = 0; i < 4; i++) {
-            int x = originX + piece.x(i), y = originY - piece.y(i);
+            int x = originX + piece.x(i);
+            int y = originY - piece.y(i);
             int index = y * WIDTH + x;
             cells[index] = piece.getType();
             origins[index] = piece.getIdentity();
@@ -95,11 +110,7 @@ public final class Board {
     Map<Long, GameEvent.ItemExtraction> itemsOnCompletedRows(Set<Long> previouslyCollected) {
         Map<Long, GameEvent.ItemExtraction> found = new LinkedHashMap<Long, GameEvent.ItemExtraction>();
         for (int y = 0; y < HEIGHT; y++) {
-            boolean full = true;
-            for (int x = 0; x < WIDTH; x++) {
-                if (getCell(x, y) == PieceType.EMPTY) { full = false; break; }
-            }
-            if (!full) continue;
+            if (!isFullRow(y)) continue;
             for (int x = 0; x < WIDTH; x++) {
                 int index = y * WIDTH + x;
                 if (origins[index] > 0 && itemIds[index] != null
@@ -122,18 +133,14 @@ public final class Board {
         // 아래쪽부터 채워 쓰는 방식의 완성 줄 일괄 압축 및 최상단 행 비우기
         int destination = 0;
         for (int source = 0; source < HEIGHT; source++) {
-            boolean full = true;
-            for (int x = 0; x < WIDTH; x++) {
-                if (getCell(x, source) == PieceType.EMPTY) { full = false; break; }
-            }
-            if (!full) {
-                for (int x = 0; x < WIDTH; x++) copyCell(x, destination, x, source);
+            if (!isFullRow(source)) {
+                copyRow(destination, source);
                 destination++;
             }
         }
         int removed = HEIGHT - destination;
         for (int y = destination; y < HEIGHT; y++) {
-            for (int x = 0; x < WIDTH; x++) setCell(x, y, PieceType.EMPTY);
+            fillRow(y, PieceType.EMPTY);
         }
         return removed;
     }
@@ -144,9 +151,10 @@ public final class Board {
         boolean overflow = false;
         for (int x = 0; x < WIDTH; x++) overflow |= getCell(x, HEIGHT - 1) != PieceType.EMPTY;
         for (int y = HEIGHT - 1; y > 0; y--) {
-            for (int x = 0; x < WIDTH; x++) copyCell(x, y, x, y - 1);
+            copyRow(y, y - 1);
         }
-        for (int x = 0; x < WIDTH; x++) setCell(x, 0, x == holeColumn ? PieceType.EMPTY : PieceType.GARBAGE);
+        fillRow(0, PieceType.GARBAGE);
+        setCell(holeColumn, 0, PieceType.EMPTY);
         return overflow;
     }
 
@@ -160,9 +168,9 @@ public final class Board {
         }
         if (row < 0) return false;
         for (int y = row; y < HEIGHT - 1; y++) {
-            for (int x = 0; x < WIDTH; x++) copyCell(x, y, x, y + 1);
+            copyRow(y, y + 1);
         }
-        for (int x = 0; x < WIDTH; x++) setCell(x, HEIGHT - 1, PieceType.EMPTY);
+        fillRow(HEIGHT - 1, PieceType.EMPTY);
         return true;
     }
 
