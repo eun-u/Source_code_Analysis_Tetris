@@ -1,5 +1,6 @@
 package kr.ac.jbnu.se.tetris.network.server;
 
+import io.netty.channel.Channel;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -175,6 +176,7 @@ public final class RenderGameServerTest {
         leaseRestartAndFencing(verifier);
         closingWaitsForInFlightBegin(verifier);
         closingDrainsQueuedWinner(verifier);
+        closingPreservesQueuedClientForfeit(verifier);
         leaseWorkerCloseDoesNotInterruptItself(verifier);
         System.out.println("RenderGameServerTest: PASS");
     }
@@ -320,6 +322,76 @@ public final class RenderGameServerTest {
             if (saved == null || saved.getStatus() != MatchRecord.Status.FINALIZED
                     || !USERS[1].equals(saved.getWinnerUserId())) {
                 throw new AssertionError("Queued winner was lost during shutdown");
+            }
+        } finally {
+            releaseRoom.countDown();
+            if (a != null) a.client.close();
+            if (b != null) b.client.close();
+            if (closer != null) closer.join(5000);
+            server.close();
+        }
+    }
+
+    private static void closingPreservesQueuedClientForfeit(TokenVerifier verifier) throws Exception {
+        TestStore store = new TestStore();
+        RenderGameServer server = new RenderGameServer(verifier, store, ADMIN, 0);
+        server.start();
+        Probe a = null, b = null;
+        Thread closer = null;
+        CountDownLatch releaseRoom = new CountDownLatch(1);
+        try {
+            assertEquals(200, request("http://127.0.0.1:" + server.getPort() + "/admin/open",
+                    "POST", "Bearer " + ADMIN));
+            a = connectProbe(USERS[0], server.getPort());
+            b = connectProbe(USERS[1], server.getPort());
+            a.client.send(RoomCommand.createRoom(2));
+            String roomId = a.await(NetworkUpdate.Type.ROOM_STATE).getRoomId();
+            b.client.send(RoomCommand.joinRoom(roomId));
+            b.await(NetworkUpdate.Type.ROOM_STATE);
+            a.client.send(RoomCommand.setReady(true));
+            b.client.send(RoomCommand.setReady(true));
+            a.await(NetworkUpdate.Type.MATCH_STARTED);
+            b.await(NetworkUpdate.Type.MATCH_STARTED);
+            String matchId = store.records.keySet().iterator().next();
+
+            java.lang.reflect.Field queueField = RenderGameServer.class.getDeclaredField("roomsExecutor");
+            queueField.setAccessible(true);
+            ScheduledThreadPoolExecutor queue = (ScheduledThreadPoolExecutor) queueField.get(server);
+            CountDownLatch roomBlocked = new CountDownLatch(1);
+            queue.execute(() -> {
+                roomBlocked.countDown();
+                try { releaseRoom.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            });
+            if (!roomBlocked.await(5, TimeUnit.SECONDS)) throw new AssertionError("Room queue did not block");
+            int beforeRequest = queue.getQueue().size();
+            a.client.send(RoomCommand.leaveRoom());
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (queue.getQueue().size() <= beforeRequest && System.nanoTime() < until) Thread.sleep(10);
+            if (queue.getQueue().size() <= beforeRequest) throw new AssertionError("Client leave was not queued");
+
+            java.lang.reflect.Field usersField = RenderGameServer.class.getDeclaredField("users");
+            usersField.setAccessible(true);
+            Object peer = ((Map<?, ?>) usersField.get(server)).get(USERS[0]);
+            java.lang.reflect.Field channelField = peer.getClass().getDeclaredField("channel");
+            channelField.setAccessible(true);
+            Channel channel = (Channel) channelField.get(peer);
+            int withRequest = queue.getQueue().size();
+            closer = new Thread(server::close, "test-close-after-client-request");
+            closer.start();
+            until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (queue.getQueue().size() <= withRequest && System.nanoTime() < until) Thread.sleep(10);
+            if (queue.getQueue().size() <= withRequest) throw new AssertionError("Close barrier was not queued");
+            CountDownLatch ioTurn = new CountDownLatch(1);
+            channel.eventLoop().execute(ioTurn::countDown);
+            if (!ioTurn.await(3, TimeUnit.SECONDS)) throw new AssertionError("Socket event loop did not advance");
+            releaseRoom.countDown();
+            closer.join(5000);
+            if (closer.isAlive()) throw new AssertionError("Close did not drain the queued client request");
+            MatchRecord saved = store.getMatch(matchId);
+            if (saved == null || saved.getStatus() != MatchRecord.Status.FINALIZED
+                    || !USERS[1].equals(saved.getWinnerUserId())) {
+                throw new AssertionError("Accepted client leave was lost during shutdown");
             }
         } finally {
             releaseRoom.countDown();

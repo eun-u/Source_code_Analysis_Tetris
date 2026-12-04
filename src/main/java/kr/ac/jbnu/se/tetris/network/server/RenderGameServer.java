@@ -206,7 +206,8 @@ public final class RenderGameServer implements AutoCloseable {
         }
 
         @Override protected void channelRead0(ChannelHandlerContext ctx, Object message) throws IOException {
-            if (closed.get()) { ctx.close(); return; }
+            // Preserve already accepted room actions while shutdown drains their queue.
+            if (closed.get()) return;
             if (message instanceof FullHttpRequest) {
                 handleHttp(ctx, (FullHttpRequest) message);
                 return;
@@ -1084,7 +1085,6 @@ public final class RenderGameServer implements AutoCloseable {
         leaseExecutor.shutdown();
         Channel serverChannel = listener;
         if (serverChannel != null) serverChannel.close();
-        for (Channel channel : sockets.keySet()) channel.close();
         // A barrier lets already-queued player actions set their winner before the snapshot.
         CountDownLatch roomBarrier = new CountDownLatch(1);
         boolean reachedBarrier = false;
@@ -1107,6 +1107,9 @@ public final class RenderGameServer implements AutoCloseable {
             }
         }
         boolean roomsDrained = reachedBarrier && awaitUntil(roomsExecutor, deadline, 1);
+        // Closing a child socket marks its peer disconnected. Do this only after every
+        // accepted room action has run, or a queued leave/forfeit would be skipped.
+        for (Channel channel : sockets.keySet()) channel.close();
         authExecutor.shutdown();
         // All begin/finish/void RPCs must finish before the shutdown settlement starts.
         persistenceExecutor.shutdown();
