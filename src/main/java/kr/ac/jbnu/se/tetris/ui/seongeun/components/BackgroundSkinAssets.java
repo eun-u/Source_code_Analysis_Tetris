@@ -42,7 +42,7 @@ public final class BackgroundSkinAssets {
         }
     }
 
-    /** Don't sell a pack whose four PNGs have not been installed. */
+    /** Don't sell a pack if any required scene image is missing. */
     public static boolean isWinterPackReady() {
         for (String scene : SCENES) if (image(BackgroundSkin.WINTER, scene) == null) return false;
         return true;
