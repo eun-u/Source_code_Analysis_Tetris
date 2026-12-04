@@ -221,8 +221,10 @@ final class ServerHttpEndpoints {
     }
 
     private void changeAdmission(ChannelHandlerContext ctx, boolean enabled) {
+        if (admission.isClosed()) { respond(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, "server stopping"); return; }
         try {
             leaseExecutor.execute(() -> {
+                if (admission.isClosed()) return;
                 try {
                     RunLease lease = admission.setAdmission(enabled);
                     if (!lease.isOwned() || lease.isEnabled() != enabled) {

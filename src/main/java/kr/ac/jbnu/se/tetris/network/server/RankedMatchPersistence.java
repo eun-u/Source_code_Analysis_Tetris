@@ -3,13 +3,9 @@ package kr.ac.jbnu.se.tetris.network.server;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import kr.ac.jbnu.se.tetris.ranking.MatchRecord;
@@ -36,14 +32,11 @@ final class RankedMatchPersistence {
 
     private final RankedMatchStore store;
     private final String runId;
-    private final ScheduledThreadPoolExecutor roomsExecutor;
     private final ThreadPoolExecutor persistenceExecutor;
 
-    RankedMatchPersistence(RankedMatchStore store, String runId,
-            ScheduledThreadPoolExecutor roomsExecutor, ThreadPoolExecutor persistenceExecutor) {
+    RankedMatchPersistence(RankedMatchStore store, String runId, ThreadPoolExecutor persistenceExecutor) {
         this.store = store;
         this.runId = runId;
-        this.roomsExecutor = roomsExecutor;
         this.persistenceExecutor = persistenceExecutor;
     }
 
@@ -68,32 +61,7 @@ final class RankedMatchPersistence {
         catch (IOException | RuntimeException stillUncertain) { return null; }
     }
 
-    /** Enumerate on the room queue before shutting either queue down. */
-    List<String> queueShutdownSettlements(Callable<List<Settlement>> snapshot) {
-        List<String> pendingIds = new ArrayList<String>();
-        try {
-            java.util.concurrent.Future<List<Settlement>> pending = roomsExecutor.submit(snapshot);
-            for (Settlement settlement : pending.get(1, TimeUnit.SECONDS)) {
-                pendingIds.add(settlement.matchId);
-                queueShutdownSettlement(settlement);
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            LOG.log(Level.WARNING, "Could not enumerate shutdown settlements; lease takeover must reconcile", interrupted);
-        } catch (ExecutionException | TimeoutException | RuntimeException unavailable) {
-            LOG.log(Level.WARNING, "Could not enumerate shutdown settlements; lease takeover must reconcile", unavailable);
-        }
-        return pendingIds;
-    }
-
-    private void queueShutdownSettlement(Settlement settlement) {
-        try { persistenceExecutor.execute(() -> settleOnShutdown(settlement)); }
-        catch (RejectedExecutionException full) {
-            LOG.log(Level.WARNING, "Shutdown settlement queue full for match {0}", settlement.matchId);
-        }
-    }
-
-    private void settleOnShutdown(Settlement settlement) {
+    private void settleOneOnShutdown(Settlement settlement) {
         try {
             if (settlement.winnerId == null) {
                 store.voidMatch(settlement.matchId, runId, SERVER_STOPPED);
@@ -106,15 +74,56 @@ final class RankedMatchPersistence {
         }
     }
 
-    void awaitPersistence(long deadline, List<String> pendingIds) {
+    /** The old store queue must finish every in-flight begin before any close settlement. */
+    boolean awaitPendingWrites(long deadline) {
         try {
             long remaining = Math.max(0L, deadline - System.nanoTime());
             if (!persistenceExecutor.awaitTermination(remaining, TimeUnit.NANOSECONDS)) {
-                LOG.log(Level.WARNING,
-                        "Shutdown deadline reached with pending persistence; next lease owner must reconcile matchIds={0}",
-                        pendingIds);
-                persistenceExecutor.shutdownNow();
+                return false;
             }
-        } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Close settlements use a fresh queue because the normal store queue is already drained. */
+    void settleOnShutdown(List<Settlement> settlements, long deadline) {
+        if (settlements.isEmpty()) return;
+        if (System.nanoTime() >= deadline) {
+            LOG.log(Level.WARNING, "No shutdown settlement time remains; unresolvedIds={0}", ids(settlements));
+            return;
+        }
+        ThreadPoolExecutor closing = new ThreadPoolExecutor(2, 2, 0,
+                TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>(), task -> {
+                    Thread worker = new Thread(task, "render-close-store");
+                    worker.setDaemon(true);
+                    return worker;
+                });
+        for (Settlement settlement : settlements) closing.execute(() -> settleOneOnShutdown(settlement));
+        closing.shutdown();
+        long remaining = deadline - System.nanoTime();
+        try {
+            if (remaining <= 0 || !closing.awaitTermination(remaining, TimeUnit.NANOSECONDS)) {
+                LOG.log(Level.WARNING, "Shutdown settlement deadline reached; unresolvedIds={0}", ids(settlements));
+                closing.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            LOG.log(Level.WARNING, "Shutdown settlement interrupted; unresolvedIds={0}", ids(settlements));
+            closing.shutdownNow();
+        }
+    }
+
+    static void logIncompleteDrain(boolean roomsDrained, boolean persisted, List<Settlement> settlements) {
+        LOG.log(Level.WARNING, "Shutdown drain deadline reached; roomsDrained={0} persistenceDrained={1} unresolvedIds={2}",
+                new Object[] { roomsDrained, persisted, ids(settlements) });
+    }
+
+    private static List<String> ids(List<Settlement> settlements) {
+        List<String> pending = new ArrayList<String>();
+        for (Settlement settlement : settlements) pending.add(settlement.matchId);
+        return pending;
     }
 }

@@ -36,7 +36,9 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -108,8 +110,8 @@ public final class RenderGameServer implements AutoCloseable {
     private final RankedMatchPersistence persistence;
     private final ServerHttpEndpoints http;
     private final Map<String, Room> rooms = new LinkedHashMap<String, Room>();
-    /** Immutable match IDs retain their own settlement state after a room is reused. Room-queue owned. */
-    private final Map<String, MatchAttempt> unresolvedMatches = new LinkedHashMap<String, MatchAttempt>();
+    /** The shutdown thread also snapshots these immutable match IDs after the room queue drains. */
+    private final Map<String, MatchAttempt> unresolvedMatches = new ConcurrentHashMap<String, MatchAttempt>();
     private final ConcurrentHashMap<String, Peer> users = new ConcurrentHashMap<String, Peer>();
     private final ConcurrentHashMap<Channel, Boolean> sockets = new ConcurrentHashMap<Channel, Boolean>();
     private final AtomicInteger socketCount = new AtomicInteger();
@@ -144,7 +146,7 @@ public final class RenderGameServer implements AutoCloseable {
                 new ArrayBlockingQueue<Runnable>(maxPendingAuth), task -> daemon(task, "render-auth"));
         roomsExecutor.setRemoveOnCancelPolicy(true);
         leaseExecutor.setRemoveOnCancelPolicy(true);
-        this.persistence = new RankedMatchPersistence(store, runId, roomsExecutor, persistenceExecutor);
+        this.persistence = new RankedMatchPersistence(store, runId, persistenceExecutor);
         this.http = new ServerHttpEndpoints(verifier, store, adminToken.getBytes(StandardCharsets.UTF_8), runId, admission,
                 roomsExecutor, leaseExecutor, authExecutor, persistenceExecutor);
     }
@@ -204,6 +206,7 @@ public final class RenderGameServer implements AutoCloseable {
         }
 
         @Override protected void channelRead0(ChannelHandlerContext ctx, Object message) throws IOException {
+            if (closed.get()) { ctx.close(); return; }
             if (message instanceof FullHttpRequest) {
                 handleHttp(ctx, (FullHttpRequest) message);
                 return;
@@ -367,6 +370,7 @@ public final class RenderGameServer implements AutoCloseable {
     }
 
     private void tickRooms() {
+        if (closed.get()) return;
         if (admission.isLeaseOwned()) {
             long nowNanos = System.nanoTime();
             for (Room room : new ArrayList<Room>(rooms.values())) advanceRoom(room, nowNanos);
@@ -780,7 +784,12 @@ public final class RenderGameServer implements AutoCloseable {
         try {
             persistenceExecutor.execute(() -> {
                 final MatchRecord matchRecord = persistence.finish(matchId, winner, reason);
-                roomsExecutor.execute(() -> applyFinalResult(room, matchId, winner, attempt, matchRecord));
+                try {
+                    roomsExecutor.execute(() -> applyFinalResult(room, matchId, winner, attempt, matchRecord));
+                } catch (RejectedExecutionException unavailable) {
+                    // Close may have drained the room queue; its final settlement will retry by match ID.
+                    if (!closed.get()) throw unavailable;
+                }
             });
         } catch (RejectedExecutionException full) {
             markSaveFailed(room);
@@ -1058,8 +1067,8 @@ public final class RenderGameServer implements AutoCloseable {
         private final String matchId;
         private final Room room;
         private BattleManager battle;
-        private String winnerId;
-        private String reason;
+        private volatile String winnerId;
+        private volatile String reason;
         private MatchAttempt(String matchId, Room room) {
             this.matchId = matchId;
             this.room = room;
@@ -1068,28 +1077,66 @@ public final class RenderGameServer implements AutoCloseable {
 
     @Override public synchronized void close() {
         if (!closed.compareAndSet(false, true)) return;
+        // Cloud Run allows roughly ten seconds after SIGTERM; leave time for launcher cleanup.
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
         admission.close();
-        leaseExecutor.shutdownNow();
+        // A confirmed lease fence can call close() on the lease worker itself.
+        leaseExecutor.shutdown();
         Channel serverChannel = listener;
         if (serverChannel != null) serverChannel.close();
         for (Channel channel : sockets.keySet()) channel.close();
-        List<String> pendingIds = persistence.queueShutdownSettlements(() -> {
-            List<RankedMatchPersistence.Settlement> settlements =
-                    new ArrayList<RankedMatchPersistence.Settlement>();
-            for (MatchAttempt attempt : unresolvedMatches.values()) {
-                settlements.add(new RankedMatchPersistence.Settlement(
-                        attempt.matchId, attempt.winnerId, attempt.reason));
-            }
-            return settlements;
-        });
+        // A barrier lets already-queued player actions set their winner before the snapshot.
+        CountDownLatch roomBarrier = new CountDownLatch(1);
+        boolean reachedBarrier = false;
+        try {
+            roomsExecutor.execute(roomBarrier::countDown);
+            long left = Math.min(TimeUnit.SECONDS.toNanos(3), deadline - System.nanoTime());
+            reachedBarrier = left > 0 && roomBarrier.await(left, TimeUnit.NANOSECONDS);
+        } catch (RejectedExecutionException stopped) {
+            reachedBarrier = roomsExecutor.isTerminated();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
         roomsExecutor.shutdown();
+        // On Java 8, disabling delayed tasks at shutdown also cancels queued execute tasks.
+        // Cancel only future retries and timers; keep immediate player actions.
+        for (Runnable queued : roomsExecutor.getQueue()) {
+            if (queued instanceof ScheduledFuture
+                    && ((ScheduledFuture<?>) queued).getDelay(TimeUnit.NANOSECONDS) > 0) {
+                ((ScheduledFuture<?>) queued).cancel(false);
+            }
+        }
+        boolean roomsDrained = reachedBarrier && awaitUntil(roomsExecutor, deadline, 1);
         authExecutor.shutdown();
+        // All begin/finish/void RPCs must finish before the shutdown settlement starts.
         persistenceExecutor.shutdown();
-        persistence.awaitPersistence(deadline, pendingIds);
+        // Reserve two seconds of the close budget for final settlements.
+        boolean persisted = persistence.awaitPendingWrites(deadline - TimeUnit.SECONDS.toNanos(2));
+        List<RankedMatchPersistence.Settlement> settlements =
+                new ArrayList<RankedMatchPersistence.Settlement>();
+        for (MatchAttempt attempt : unresolvedMatches.values()) {
+            settlements.add(new RankedMatchPersistence.Settlement(
+                    attempt.matchId, attempt.winnerId, attempt.reason));
+        }
+        if (roomsDrained && persisted && System.nanoTime() < deadline) {
+            persistence.settleOnShutdown(settlements, deadline);
+        } else if (!settlements.isEmpty()) {
+            // A replacement lease owner or an operator must reconcile uncertain results.
+            RankedMatchPersistence.logIncompleteDrain(roomsDrained, persisted, settlements);
+        }
         if (boss != null) boss.shutdownGracefully(0, 1, TimeUnit.SECONDS);
         if (workers != null) workers.shutdownGracefully(0, 1, TimeUnit.SECONDS);
         stopped.countDown();
+    }
+
+    private static boolean awaitUntil(ExecutorService executor, long deadline, int maxSeconds) {
+        long left = Math.min(TimeUnit.SECONDS.toNanos(maxSeconds), deadline - System.nanoTime());
+        if (left <= 0) return executor.isTerminated();
+        try { return executor.awaitTermination(left, TimeUnit.NANOSECONDS); }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private static Thread daemon(Runnable task, String name) {
