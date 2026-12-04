@@ -146,9 +146,8 @@ firebase.apiKey=YOUR_PUBLIC_FIREBASE_WEB_API_KEY
 - `-Task NetworkFixture`: 네트워크 재생
 - `-Task Preview -AllowVisibleDesktop`: 실제 GUI 확인
 - 자동 검사 범위 밖: 운영 서버 배포·실제 인터넷 2인 대전
-- Firebase 검사 준비: JDK 21 이상, Firebase CLI 15.33.0
+- Firebase 검사 준비: JDK 21 이상, Firebase CLI
 - Firebase 검사 실행: `scripts/test-firebase-emulators.ps1 -JdkHome 'JDK_PATH'`
 - 에뮬레이터 확인 범위: 새 `demo-` 프로젝트의 localhost에서 인증·트랜잭션·2인 WebSocket 대전·기권 저장·이관/재실행
 - 비밀번호 검증 한계: CLI 에뮬레이터의 실제 bcrypt 검증 미구현; 이관 검사는 해시 바이트 보존까지 확인
 - 기존 비밀번호 로그인: 실제 Firebase의 별도 테스트 계정으로 검증; 외부 Firebase 미접속 검사에서는 성공으로 표시하지 않음
-
